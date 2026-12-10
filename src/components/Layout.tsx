@@ -75,7 +75,10 @@ export function Layout({ children }: LayoutProps) {
     setCurrentUser,
     isLiveGpsActive,
     setIsLiveGpsActive,
-    liveGpsCoords
+    liveGpsCoords,
+    liveGpsError,
+    setLiveGpsCoords,
+    setLiveGpsError
   } = useAppStore();
 
   const userPermissions = getUserPermissions(currentUser, rolesList);
@@ -570,23 +573,47 @@ export function Layout({ children }: LayoutProps) {
             )}
           </div>
           <div className="flex items-center gap-2 md:gap-3">
-            {userPermissions.telemetry && (
+            {(userPermissions.telemetry || isLiveGpsActive) && (
               <button
                 type="button"
-                onClick={() => setIsLiveGpsActive(!isLiveGpsActive)}
+                onClick={() => {
+                  if (!isLiveGpsActive) {
+                    setIsLiveGpsActive(true);
+                  } else if (liveGpsError && navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        const lat = Number(pos.coords.latitude.toFixed(6));
+                        const lng = Number(pos.coords.longitude.toFixed(6));
+                        const speed = pos.coords.speed ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
+                        const accuracy = Number(pos.coords.accuracy.toFixed(0));
+                        const updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                        setLiveGpsCoords({ lat, lng, speed, accuracy, updatedAt });
+                        setLiveGpsError(null);
+                      },
+                      (err) => setLiveGpsError(err?.message || "Permiso GPS denegado"),
+                      { enableHighAccuracy: true, timeout: 10000 }
+                    );
+                  } else {
+                    setIsLiveGpsActive(false);
+                  }
+                }}
                 title={
-                  isLiveGpsActive && liveGpsCoords
-                    ? `GPS En Vivo (${liveGpsCoords.lat}, ${liveGpsCoords.lng}) - Clic para pausar`
-                    : "Clic para activar transmisión GPS en tiempo real"
+                  liveGpsError
+                    ? `Error GPS: ${liveGpsError} - Toca para reintentar`
+                    : isLiveGpsActive && liveGpsCoords
+                    ? `GPS En Vivo (${liveGpsCoords.lat}, ${liveGpsCoords.lng})`
+                    : "Toca para activar/permitir GPS en tiempo real"
                 }
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                  isLiveGpsActive
+                  liveGpsError
+                    ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300"
+                    : isLiveGpsActive
                     ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                     : "bg-surface-2 text-ink-muted border-line hover:text-ink"
                 }`}
               >
-                <Radio className={`w-3.5 h-3.5 ${isLiveGpsActive ? "text-emerald-500 animate-pulse" : ""}`} />
-                <span className="hidden sm:inline">{isLiveGpsActive ? "GPS Live" : "GPS Off"}</span>
+                <Radio className={`w-3.5 h-3.5 ${liveGpsError ? "text-amber-500" : isLiveGpsActive ? "text-emerald-500 animate-pulse" : ""}`} />
+                <span className="hidden sm:inline">{liveGpsError ? "Permitir GPS" : isLiveGpsActive ? "GPS Live" : "GPS Off"}</span>
               </button>
             )}
             <DeviceBadge />

@@ -189,10 +189,12 @@ export default function App() {
       roleLower.includes("contab") ||
       roleLower.includes("almac");
     const isFieldSeller =
+      roleLower.includes("vent") ||
       roleLower.includes("vend") ||
       roleLower.includes("asesor") ||
       roleLower.includes("comercial") ||
-      userPermissions.telemetry;
+      userPermissions.telemetry ||
+      !isSupervisorOrOffice;
 
     if (isFieldSeller && !isSupervisorOrOffice) {
       setIsLiveGpsActive(true);
