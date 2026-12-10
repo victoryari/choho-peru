@@ -182,14 +182,22 @@ export default function App() {
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
     const roleLower = (currentUser.role || "").toLowerCase();
-    const isSupervisorOrAdmin =
+    const isSupervisorOrOffice =
       roleLower.includes("admin") ||
       roleLower.includes("finanz") ||
-      roleLower.includes("geren");
-    if (userPermissions.telemetry && !isSupervisorOrAdmin) {
+      roleLower.includes("geren") ||
+      roleLower.includes("contab") ||
+      roleLower.includes("almac");
+    const isFieldSeller =
+      roleLower.includes("vend") ||
+      roleLower.includes("asesor") ||
+      roleLower.includes("comercial") ||
+      userPermissions.telemetry;
+
+    if (isFieldSeller && !isSupervisorOrOffice) {
       setIsLiveGpsActive(true);
     }
-  }, [isLoggedIn, currentUser?.id, userPermissions.telemetry]);
+  }, [isLoggedIn, currentUser?.id, currentUser?.role, userPermissions.telemetry]);
 
   // Sincronización automática en tiempo real (cada 8s y al enfocar la pestaña)
   // para que aprobaciones de viáticos, nuevas rendiciones y cotizaciones se reflejen sin recargar (F5).
@@ -250,41 +258,61 @@ export default function App() {
       }
     } catch {}
 
+    const sendGpsPing = async (pos: GeolocationPosition) => {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const speed = pos.coords.speed ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
+      const accuracy = Number(pos.coords.accuracy.toFixed(0));
+      const updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+      setLiveGpsCoords({ lat, lng, speed, accuracy, updatedAt });
+      setLiveGpsError(null);
+
+      try {
+        await fetch("/api/telemetry/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            advisor: currentUser.name,
+            lat,
+            lng,
+            speed,
+            accuracy
+          })
+        });
+      } catch {
+        // silent retry on next GPS tick
+      }
+    };
+
+    // 1. Primer ping rápido (red/Wi-Fi/antena celular) para aparecer al instante incluso bajo techo
+    navigator.geolocation.getCurrentPosition(
+      sendGpsPing,
+      () => {},
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 30000 }
+    );
+
+    // 2. Seguimiento continuo de alta precisión mientras se desplaza
     const watchId = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        const speed = pos.coords.speed ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
-        const accuracy = Number(pos.coords.accuracy.toFixed(0));
-        const updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-        setLiveGpsCoords({ lat, lng, speed, accuracy, updatedAt });
-        setLiveGpsError(null);
-
-        try {
-          await fetch("/api/telemetry/live", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              advisor: currentUser.name,
-              lat,
-              lng,
-              speed,
-              accuracy
-            })
-          });
-        } catch {
-          // silent retry on next GPS tick
-        }
-      },
+      sendGpsPing,
       (err) => {
         setLiveGpsError(err?.message || "No se pudo obtener la señal GPS. Verifica permisos de ubicación.");
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
     );
+
+    // 3. Heartbeat cada 20s aunque esté quieto en un cliente
+    const heartbeatId = setInterval(() => {
+      navigator.geolocation.getCurrentPosition(
+        sendGpsPing,
+        () => {},
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
+      );
+    }, 20000);
 
     return () => {
       navigator.geolocation.clearWatch(watchId);
+      clearInterval(heartbeatId);
       if (wakeLock && typeof wakeLock.release === "function") {
         wakeLock.release().catch(() => {});
       }
