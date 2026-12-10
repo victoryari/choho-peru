@@ -791,7 +791,7 @@ export default function App() {
             path="/travel-budgets" 
             element={
               userPermissions.travelBudgets ? (
-                <TravelBudgets budgets={travelBudgets} onAddBudget={handleAddTravelBudget} expenses={expenses} currentUserName={currentUser?.name || "Administración"} currentUserRole={currentUser?.role} />
+                <TravelBudgets budgets={travelBudgets} onAddBudget={handleAddTravelBudget} expenses={expenses} onUpdateExpenseStatus={handleUpdateExpenseStatus} currentUserName={currentUser?.name || "Administración"} currentUserRole={currentUser?.role} />
               ) : (
                 <Navigate to={defaultRoute} replace />
               )

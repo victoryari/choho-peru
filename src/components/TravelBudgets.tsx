@@ -14,6 +14,7 @@ interface TravelBudgetsProps {
   budgets: TravelBudget[];
   onAddBudget: (budget: TravelBudget) => void;
   expenses: TravelExpense[];
+  onUpdateExpenseStatus?: (id: string, approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado') => Promise<void>;
   currentUserName?: string;
   currentUserRole?: string;
 }
@@ -22,12 +23,16 @@ export function TravelBudgets({
   budgets, 
   onAddBudget, 
   expenses,
+  onUpdateExpenseStatus,
   currentUserName = "Administración",
   currentUserRole = "Admin"
 }: TravelBudgetsProps) {
   const { users } = useAppStore();
-  // Navigation Tabs: 'petty-cash' (Rendición Caja Chica) vs 'travel-budgets' (Asignación a Vendedores)
-  const [activeTab, setActiveTab] = useState<'petty-cash' | 'travel-budgets'>('petty-cash');
+  // Navigation Tabs: 'petty-cash' | 'travel-budgets' | 'seller-expenses'
+  const [activeTab, setActiveTab] = useState<'petty-cash' | 'travel-budgets' | 'seller-expenses'>('petty-cash');
+  const [sellerFilter, setSellerFilter] = useState<string>("all");
+  const [sellerStatusFilter, setSellerStatusFilter] = useState<string>("all");
+  const [sellerSearch, setSellerSearch] = useState<string>("");
 
   // --- Petty Cash Fund & Expenses State ---
   const [pettyFund, setPettyFund] = useState<PettyCashFund>({
@@ -631,6 +636,26 @@ export function TravelBudgets({
             {computedBudgets.length}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('seller-expenses')}
+          className={`flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+            activeTab === 'seller-expenses'
+              ? 'border-brand text-brand-fg bg-surface rounded-t-2xl'
+              : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-2/50 rounded-t-xl'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Sustentos de Vendedores</span>
+          <span className={`text-micro font-mono px-2 py-0.5 rounded-full ${
+            expenses.filter(e => e.approvalStatus === 'Pendiente').length > 0
+              ? 'bg-warning-soft text-warning-fg font-bold'
+              : 'bg-surface-2 text-ink-muted'
+          }`}>
+            {expenses.filter(e => e.approvalStatus === 'Pendiente').length} pendientes
+          </span>
+        </button>
       </div>
 
       {/* TAB 1: RENDICIÓN DE CAJA CHICA */}
@@ -986,6 +1011,209 @@ export function TravelBudgets({
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: REVISIÓN Y APROBACIÓN DE SUSTENTOS DE VENDEDORES */}
+      {activeTab === 'seller-expenses' && (
+        <div className="space-y-6">
+          {/* KPI Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-surface p-4 rounded-2xl border border-line shadow-xs">
+              <span className="text-[11px] font-bold text-ink-subtle uppercase block">TOTAL SUSTENTADO POR VENDEDORES</span>
+              <span className="text-lg font-extrabold font-mono text-ink mt-1 block">
+                S/ {expenses.reduce((s, e) => s + Number(e.amount || 0), 0).toFixed(2)}
+              </span>
+              <span className="text-xs text-ink-subtle font-mono">{expenses.length} comprobantes registrados</span>
+            </div>
+            <div className="bg-surface p-4 rounded-2xl border border-line shadow-xs">
+              <span className="text-[11px] font-bold text-warning-fg uppercase block">PENDIENTES DE REVISIÓN</span>
+              <span className="text-lg font-extrabold font-mono text-warning-fg mt-1 block">
+                S/ {expenses.filter(e => e.approvalStatus === 'Pendiente').reduce((s, e) => s + Number(e.amount || 0), 0).toFixed(2)}
+              </span>
+              <span className="text-xs text-warning-fg/80 font-mono">
+                {expenses.filter(e => e.approvalStatus === 'Pendiente').length} por aprobar
+              </span>
+            </div>
+            <div className="bg-surface p-4 rounded-2xl border border-line shadow-xs">
+              <span className="text-[11px] font-bold text-success-fg uppercase block">APROBADOS</span>
+              <span className="text-lg font-extrabold font-mono text-success-fg mt-1 block">
+                S/ {expenses.filter(e => e.approvalStatus === 'Aprobado').reduce((s, e) => s + Number(e.amount || 0), 0).toFixed(2)}
+              </span>
+              <span className="text-xs text-success-fg/80 font-mono">
+                {expenses.filter(e => e.approvalStatus === 'Aprobado').length} validados
+              </span>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="bg-surface border border-line rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+              <input
+                type="text"
+                placeholder="Buscar por vendedor, RUC, empresa o detalle..."
+                value={sellerSearch}
+                onChange={(e) => setSellerSearch(e.target.value)}
+                className="w-full bg-surface-2 border-none rounded-xl pl-9 pr-3 py-2 text-xs text-ink focus-visible:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={sellerFilter}
+                onChange={(e) => setSellerFilter(e.target.value)}
+                className="bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-none cursor-pointer"
+              >
+                <option value="all">Todos los Vendedores</option>
+                {Array.from(new Set(expenses.map(e => e.advisor).filter(Boolean))).map(adv => (
+                  <option key={adv} value={adv}>{adv}</option>
+                ))}
+              </select>
+
+              <select
+                value={sellerStatusFilter}
+                onChange={(e) => setSellerStatusFilter(e.target.value)}
+                className="bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-none cursor-pointer"
+              >
+                <option value="all">Todos los Estados</option>
+                <option value="Pendiente">Pendiente</option>
+                <option value="Aprobado">Aprobado</option>
+                <option value="Observado">Observado</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Seller Expenses List */}
+          <div className="space-y-3">
+            {expenses
+              .filter(exp => {
+                const matchSeller = sellerFilter === "all" || exp.advisor === sellerFilter;
+                const matchStatus = sellerStatusFilter === "all" || exp.approvalStatus === sellerStatusFilter;
+                const q = sellerSearch.toLowerCase();
+                const matchSearch =
+                  !q ||
+                  (exp.advisor || "").toLowerCase().includes(q) ||
+                  (exp.companyName || "").toLowerCase().includes(q) ||
+                  (exp.rucIssuer || "").includes(q) ||
+                  (exp.notes || "").toLowerCase().includes(q);
+                return matchSeller && matchStatus && matchSearch;
+              })
+              .map((exp) => {
+                const linkedBudget = exp.budgetId ? budgets.find(b => b.id === exp.budgetId) : null;
+                return (
+                  <div
+                    key={exp.id}
+                    className="p-4 bg-surface border border-line rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-brand/40 transition-all"
+                  >
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold font-mono text-brand-fg">{exp.id}</span>
+                        <span className="text-xs font-bold bg-surface-2 text-ink px-2 py-0.5 rounded-md">
+                          {exp.advisor}
+                        </span>
+                        <span className="text-xs bg-line/60 text-ink-muted font-semibold px-2 py-0.5 rounded-md">
+                          {exp.category}
+                        </span>
+                        {linkedBudget && (
+                          <span className="text-micro font-mono bg-brand-soft/40 text-brand-fg px-2 py-0.5 rounded-md font-bold">
+                            Viático: {linkedBudget.notes || linkedBudget.id}
+                          </span>
+                        )}
+                        <span className="text-xs font-mono text-ink-subtle">{exp.date}</span>
+                        {exp.category !== "Otros" && (
+                          <span className={`text-micro font-mono font-bold px-2 py-0.5 rounded-full border ${
+                            exp.sunatStatus === "ACEPTADO"
+                              ? "bg-success-soft/30 text-success-fg border-success/30"
+                              : "bg-warning-soft/40 text-warning-fg border-warning/30"
+                          }`}>
+                            SUNAT: {exp.sunatStatus}
+                          </span>
+                        )}
+                      </div>
+
+                      <h5 className="text-xs font-bold text-ink truncate">{exp.companyName}</h5>
+
+                      <div className="text-xs text-ink-muted font-mono flex flex-wrap gap-2">
+                        {exp.category === "Otros" ? (
+                          <span>Sin comprobante SUNAT (Gasto menor / Pasajes)</span>
+                        ) : (
+                          <>
+                            <span>RUC: {exp.rucIssuer}</span>
+                            <span>•</span>
+                            <span>{exp.docType}: {exp.series}-{exp.number}</span>
+                          </>
+                        )}
+                      </div>
+
+                      {exp.notes && (
+                        <p className="text-xs text-ink-subtle italic">&quot;{exp.notes}&quot;</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between md:justify-end gap-3 border-t md:border-t-0 pt-2 md:pt-0 border-line shrink-0">
+                      <div className="text-right">
+                        <span className="text-micro text-ink-subtle block font-medium uppercase">MONTO</span>
+                        <span className="text-sm font-extrabold font-mono text-ink">
+                          S/ {Number(exp.amount || 0).toFixed(2)}
+                        </span>
+                      </div>
+
+                      {exp.receiptImage && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReceiptImage(exp.receiptImage!)}
+                          className="p-2 bg-surface-2 hover:bg-surface-3 text-ink-muted rounded-xl text-xs transition-all cursor-pointer flex items-center gap-1 font-semibold"
+                          title="Ver Foto del Comprobante"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-brand-fg" />
+                          <span>Foto</span>
+                        </button>
+                      )}
+
+                      <div className="flex flex-col items-end gap-1.5">
+                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                          exp.approvalStatus === "Aprobado"
+                            ? "bg-success-soft text-success-fg border border-success/30"
+                            : exp.approvalStatus === "Observado"
+                            ? "bg-danger-soft text-danger-fg border border-danger/30"
+                            : "bg-warning-soft text-warning-fg border border-warning/30"
+                        }`}>
+                          {exp.approvalStatus}
+                        </span>
+
+                        {onUpdateExpenseStatus && exp.approvalStatus === "Pendiente" && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateExpenseStatus(exp.id, "Aprobado")}
+                              className="p-1.5 bg-success hover:bg-success/90 text-white rounded-lg cursor-pointer transition-all"
+                              title="Aprobar Sustento"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateExpenseStatus(exp.id, "Observado")}
+                              className="p-1.5 bg-danger hover:bg-danger/90 text-white rounded-lg cursor-pointer transition-all"
+                              title="Observar Sustento"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+            {expenses.length === 0 && (
+              <div className="bg-surface border border-line rounded-2xl py-12 text-center text-xs text-ink-subtle">
+                Aún no hay sustentos de viáticos registrados por los vendedores.
+              </div>
+            )}
           </div>
         </div>
       )}

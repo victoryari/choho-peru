@@ -57,7 +57,15 @@ export function ExpensesManager({
   const [formSuccess, setFormSuccess] = useState("");
   const [selectedBudgetId, setSelectedBudgetId] = useState<string>("");
 
-  const isFinanceOrAdmin = currentUserRole === "Admin General" || currentUserRole === "Jefe de Finanzas" || (currentUserRole || "").toLowerCase().includes("admin");
+  const roleLower = (currentUserRole || "").toLowerCase();
+  const isFinanceOrAdmin =
+    roleLower.includes("admin") ||
+    roleLower.includes("finanz") ||
+    roleLower.includes("contab") ||
+    roleLower.includes("tesor") ||
+    roleLower.includes("geren") ||
+    roleLower.includes("supervis") ||
+    roleLower.includes("jefe");
 
   // Handle XML File from electronic invoice
   const handleXmlFileUpload = async (file: File) => {
