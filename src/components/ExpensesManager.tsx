@@ -184,7 +184,12 @@ export function ExpensesManager({
   // Form Submit
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rucIssuer.trim() || !amount || Number(amount) <= 0) return;
+    const isOtros = category === "Otros";
+    if ((!isOtros && !rucIssuer.trim()) || !amount || Number(amount) <= 0) return;
+    if (isOtros && !notes.trim()) {
+      alert("Por favor ingrese el detalle del gasto (ej. Pasajes, movilidad local).");
+      return;
+    }
 
     // Validate against the selected independent budget
     if (myAssignedBudgets.length > 0 && selectedBudget) {
@@ -200,14 +205,14 @@ export function ExpensesManager({
       advisor: currentUserName,
       date: new Date().toISOString().split("T")[0],
       category,
-      docType,
-      rucIssuer,
-      companyName: companyName || `Emisor RUC ${rucIssuer}`,
-      series: series.toUpperCase() || "F001",
-      number: number || "0001",
+      docType: isOtros ? "Ticket" : docType,
+      rucIssuer: isOtros ? "00000000000" : rucIssuer,
+      companyName: isOtros ? (notes.trim().slice(0, 80) || "Otros Gastos / Pasajes") : (companyName || `Emisor RUC ${rucIssuer}`),
+      series: isOtros ? "S/N" : (series.toUpperCase() || "F001"),
+      number: isOtros ? String(Date.now()).slice(-6) : (number || "0001"),
       amount: Number(amount),
-      receiptImage: receiptImage || "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=500",
-      sunatStatus: sunatValidationResult?.sunatStatus || "ACEPTADO",
+      receiptImage: isOtros ? undefined : (receiptImage || "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=500"),
+      sunatStatus: isOtros ? "PENDIENTE" : (sunatValidationResult?.sunatStatus || "ACEPTADO"),
       approvalStatus: "Pendiente",
       notes,
       budgetId: selectedBudget?.id || undefined
@@ -347,7 +352,8 @@ export function ExpensesManager({
             Registrar Comprobante de Viático
           </h4>
 
-          {/* Quick XML Upload Zone */}
+          {/* Quick XML Upload Zone (Oculto para Otros Gastos sin comprobante) */}
+          {category !== "Otros" && (
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -390,6 +396,7 @@ export function ExpensesManager({
               />
             </label>
           </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-3">
             {myAssignedBudgets.length > 1 && (
@@ -409,7 +416,7 @@ export function ExpensesManager({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className={`grid grid-cols-1 ${category === "Otros" ? "" : "sm:grid-cols-2"} gap-3`}>
               <div className="space-y-1 min-w-0">
                 <label className="text-xs text-ink-muted font-semibold uppercase block truncate">Categoría</label>
                 <select
@@ -426,6 +433,7 @@ export function ExpensesManager({
                 </select>
               </div>
 
+              {category !== "Otros" && (
               <div className="space-y-1 min-w-0">
                 <label className="text-xs text-ink-muted font-semibold uppercase block truncate">Tipo Comprobante</label>
                 <select
@@ -438,8 +446,39 @@ export function ExpensesManager({
                   <option value="Ticket">Ticket / Peaje</option>
                 </select>
               </div>
+              )}
             </div>
 
+            {category === "Otros" ? (
+              <>
+                <div className="space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">Detalle del Gasto (Pasajes / Movilidad)</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Ej. Pasajes en mototaxi / colectivo ruta Pichanaki - La Merced..."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none resize-none"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">Monto (S/)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink font-mono font-bold focus-visible:outline-none min-h-[40px]"
+                    required
+                  />
+                </div>
+              </>
+            ) : (
+              <>
             {/* RUC Issuer & SUNAT Lookup */}
             <div className="space-y-1">
               <label className="text-xs text-ink-muted font-semibold uppercase block">RUC Emisor Comprobante</label>
@@ -586,6 +625,8 @@ export function ExpensesManager({
                 className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink focus-visible:outline-none resize-none"
               />
             </div>
+              </>
+            )}
 
             {formSuccess && (
               <div className="p-3 bg-success-soft border border-success/30 text-success-fg rounded-xl text-xs text-center font-bold">
