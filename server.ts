@@ -176,6 +176,25 @@ async function initDatabase() {
     // Limpiar registros de demostración antiguos en expenses si aún existen
     await conn.query("DELETE FROM expenses WHERE id IN ('EXP-2026-001', 'EXP-2026-002', 'EXP-2026-003')");
 
+    // Crear tablas para configuración SMTP y escalas de comisiones persistentes
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS commission_tables (
+        id VARCHAR(50) PRIMARY KEY,
+        config_json LONGTEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS smtp_settings (
+        id VARCHAR(50) PRIMARY KEY,
+        host VARCHAR(255) DEFAULT '',
+        port VARCHAR(20) DEFAULT '465',
+        user VARCHAR(255) DEFAULT '',
+        pass VARCHAR(255) DEFAULT '',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+
     const [branchCount]: any = await conn.query("SELECT COUNT(*) as count FROM branches");
     if (branchCount[0].count === 0) {
       for (const b of SEED_BRANCHES) {
@@ -616,15 +635,33 @@ app.delete("/api/commissions/:id", async (req, res) => {
   res.json({ success: true, id });
 });
 
-// Dynamic Commission Table Config Endpoint
+// Dynamic Commission Table Config Endpoint (Persistent in MySQL / TiDB Cloud)
 let inMemoryCommissionTables: any = null;
 
 app.get("/api/commission-tables", async (req, res) => {
+  try {
+    const [rows]: any = await pool.query("SELECT config_json FROM commission_tables WHERE id = 'default' LIMIT 1");
+    if (rows && rows.length > 0 && rows[0].config_json) {
+      const parsed = JSON.parse(rows[0].config_json);
+      inMemoryCommissionTables = parsed;
+      return res.json(parsed);
+    }
+  } catch (err: any) {
+    console.warn("[COMMISSION TABLES] Error leyendo MySQL:", err?.message);
+  }
   res.json(inMemoryCommissionTables || null);
 });
 
 app.post("/api/commission-tables", async (req, res) => {
   inMemoryCommissionTables = req.body;
+  try {
+    await pool.query(
+      "INSERT INTO commission_tables (id, config_json) VALUES ('default', ?) ON DUPLICATE KEY UPDATE config_json = VALUES(config_json)",
+      [JSON.stringify(req.body)]
+    );
+  } catch (err: any) {
+    console.warn("[COMMISSION TABLES] Error guardando en MySQL:", err?.message);
+  }
   res.json({ success: true, data: inMemoryCommissionTables });
 });
 
@@ -2914,14 +2951,37 @@ app.post("/api/receivables/:id/pay", async (req, res) => {
   res.status(404).json({ error: "Factura no encontrada" });
 });
 
-// 15. SMTP CONFIGURATION API
-app.get("/api/smtp-config", (req, res) => {
+// 15. SMTP CONFIGURATION API (Persistent in MySQL / TiDB Cloud)
+app.get("/api/smtp-config", async (req, res) => {
+  try {
+    const [rows]: any = await pool.query("SELECT host, port, user, pass FROM smtp_settings WHERE id = 'default' LIMIT 1");
+    if (rows && rows.length > 0) {
+      inMemorySmtp = {
+        host: rows[0].host || "",
+        port: rows[0].port || "465",
+        user: rows[0].user || "",
+        pass: rows[0].pass || ""
+      };
+      return res.json(inMemorySmtp);
+    }
+  } catch (err: any) {
+    console.warn("[SMTP] Error leyendo MySQL:", err?.message);
+  }
   res.json(inMemorySmtp);
 });
 
-app.post("/api/smtp-config", (req, res) => {
+app.post("/api/smtp-config", async (req, res) => {
   const { host, port, user, pass } = req.body;
-  inMemorySmtp = { host, port, user, pass };
+  inMemorySmtp = { host: host || "", port: port || "465", user: user || "", pass: pass || "" };
+  try {
+    await pool.query(
+      `INSERT INTO smtp_settings (id, host, port, user, pass) VALUES ('default', ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE host = VALUES(host), port = VALUES(port), user = VALUES(user), pass = VALUES(pass)`,
+      [inMemorySmtp.host, inMemorySmtp.port, inMemorySmtp.user, inMemorySmtp.pass]
+    );
+  } catch (err: any) {
+    console.warn("[SMTP] Error guardando en MySQL:", err?.message);
+  }
   res.json({ success: true });
 });
 

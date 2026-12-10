@@ -343,9 +343,21 @@ export default function App() {
   const handleClearBudget = () => setBudgetItems([]);
 
   const handleAddVisit = async (visit: any) => {
-    // In a real app, this would be a POST.
     const newVisit = { ...visit, id: `TEL-${Date.now()}` };
     setTelemetry([newVisit, ...telemetry]);
+    try {
+      const res = await fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newVisit)
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setTelemetry([created, ...telemetry.filter((t) => t.id !== newVisit.id)]);
+      }
+    } catch (e) {
+      console.warn("Error guardando visita GPS en /api/telemetry:", e);
+    }
   };
 
   const handleAddExpense = async (expense: Omit<TravelExpense, "id">) => {
@@ -413,15 +425,35 @@ export default function App() {
 
   const handleSyncNow = async () => {
     if (offlinePendingQuotes.length === 0) return 0;
-    
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    const count = offlinePendingQuotes.length;
-    // Move all offline quotes to main quotes and clear offline queue
-    setQuotes([...offlinePendingQuotes, ...quotes]);
-    setOfflinePendingQuotes([]);
-    return count;
+
+    let syncedCount = 0;
+    const remaining: Quote[] = [];
+    const newlySynced: Quote[] = [];
+
+    for (const q of offlinePendingQuotes) {
+      try {
+        const res = await fetch("/api/quotes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...q, advisorRole: currentUser?.role, region: regionActual })
+        });
+        if (res.ok) {
+          const created: Quote = await res.json();
+          newlySynced.push(created);
+          syncedCount++;
+        } else {
+          remaining.push(q);
+        }
+      } catch {
+        remaining.push(q);
+      }
+    }
+
+    if (newlySynced.length > 0) {
+      setQuotes([...newlySynced, ...quotes]);
+    }
+    setOfflinePendingQuotes(remaining);
+    return syncedCount;
   };
 
   const handleAddTravelBudget = async (budget: import('./types').TravelBudget) => {
