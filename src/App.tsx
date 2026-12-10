@@ -68,7 +68,11 @@ export default function App() {
     commissions,
     setCommissions,
     companySettings,
-    setCompanySettings
+    setCompanySettings,
+    isLiveGpsActive,
+    setIsLiveGpsActive,
+    setLiveGpsCoords,
+    setLiveGpsError
   } = useAppStore();
 
   const userPermissions = getUserPermissions(currentUser, rolesList);
@@ -212,6 +216,67 @@ export default function App() {
       window.removeEventListener("focus", syncLiveOperationalData);
     };
   }, [isLoggedIn, isOfflineMode]);
+
+  // Rastreo GPS Continuo Global (permanece activo al navegar entre módulos)
+  useEffect(() => {
+    if (!isLoggedIn || !isLiveGpsActive || !currentUser) return;
+
+    if (!navigator.geolocation) {
+      setLiveGpsError("Geolocalización no soportada por este dispositivo.");
+      setIsLiveGpsActive(false);
+      return;
+    }
+
+    setLiveGpsError(null);
+    let wakeLock: any = null;
+    try {
+      if ("wakeLock" in navigator && (navigator as any).wakeLock?.request) {
+        (navigator as any).wakeLock.request("screen").then((wl: any) => {
+          wakeLock = wl;
+        }).catch(() => {});
+      }
+    } catch {}
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        const speed = pos.coords.speed ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
+        const accuracy = Number(pos.coords.accuracy.toFixed(0));
+        const updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+        setLiveGpsCoords({ lat, lng, speed, accuracy, updatedAt });
+        setLiveGpsError(null);
+
+        try {
+          await fetch("/api/telemetry/live", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              advisor: currentUser.name,
+              lat,
+              lng,
+              speed,
+              accuracy
+            })
+          });
+        } catch {
+          // silent retry on next GPS tick
+        }
+      },
+      (err) => {
+        setLiveGpsError(err?.message || "No se pudo obtener la señal GPS. Verifica permisos de ubicación.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+      if (wakeLock && typeof wakeLock.release === "function") {
+        wakeLock.release().catch(() => {});
+      }
+    };
+  }, [isLoggedIn, isLiveGpsActive, currentUser?.name]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

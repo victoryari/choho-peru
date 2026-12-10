@@ -42,7 +42,7 @@ export const getUserPermissions = (user: User | null, rolesList: RolePermission[
     return { dashboard: false, catalog: false, inventory: false, quotes: true, maintenance: false, telemetry: false, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: false, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false, kardex: false };
   }
   if (roleLower === "jefe de finanzas" || roleLower.includes("finanza")) {
-    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: false, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: true, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false };
+    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: true, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false };
   }
   if (roleLower === "jefe de almacén" || roleLower.includes("almacen") || roleLower.includes("logística")) {
     return { dashboard: false, catalog: true, inventory: true, quotes: false, maintenance: true, telemetry: false, expenses: false, travelBudgets: false, purchases: true, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: true, shippingGuides: true, kardex: true };
@@ -136,6 +136,12 @@ interface AppState {
 
   companySettings: import('../types').CompanySettings | null;
   setCompanySettings: (settings: import('../types').CompanySettings) => void;
+  isLiveGpsActive: boolean;
+  setIsLiveGpsActive: (active: boolean) => void;
+  liveGpsCoords: { lat: number; lng: number; speed: number; accuracy: number; updatedAt: string } | null;
+  setLiveGpsCoords: (coords: { lat: number; lng: number; speed: number; accuracy: number; updatedAt: string } | null) => void;
+  liveGpsError: string | null;
+  setLiveGpsError: (err: string | null) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -210,4 +216,10 @@ export const useAppStore = create<AppState>((set) => ({
 
   companySettings: null,
   setCompanySettings: (companySettings) => set({ companySettings }),
+  isLiveGpsActive: false,
+  setIsLiveGpsActive: (isLiveGpsActive) => set({ isLiveGpsActive }),
+  liveGpsCoords: null,
+  setLiveGpsCoords: (liveGpsCoords) => set({ liveGpsCoords }),
+  liveGpsError: null,
+  setLiveGpsError: (liveGpsError) => set({ liveGpsError }),
 }));

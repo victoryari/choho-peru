@@ -23,7 +23,8 @@ import {
   User,
   Truck,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Radio
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useAppStore, getUserPermissions } from "../store/useAppStore";
@@ -71,7 +72,10 @@ export function Layout({ children }: LayoutProps) {
     budgetItems,
     offlinePendingQuotes,
     setIsLoggedIn,
-    setCurrentUser
+    setCurrentUser,
+    isLiveGpsActive,
+    setIsLiveGpsActive,
+    liveGpsCoords
   } = useAppStore();
 
   const userPermissions = getUserPermissions(currentUser, rolesList);
@@ -82,6 +86,7 @@ export function Layout({ children }: LayoutProps) {
     localStorage.removeItem("choho_token");
     setIsLoggedIn(false);
     setCurrentUser(null);
+    setIsLiveGpsActive(false);
     try {
       window.history.replaceState(null, "", "/");
     } catch {}
@@ -565,6 +570,25 @@ export function Layout({ children }: LayoutProps) {
             )}
           </div>
           <div className="flex items-center gap-2 md:gap-3">
+            {userPermissions.telemetry && (
+              <button
+                type="button"
+                onClick={() => setIsLiveGpsActive(!isLiveGpsActive)}
+                title={
+                  isLiveGpsActive && liveGpsCoords
+                    ? `GPS En Vivo (${liveGpsCoords.lat}, ${liveGpsCoords.lng}) - Clic para pausar`
+                    : "Clic para activar transmisión GPS en tiempo real"
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  isLiveGpsActive
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                    : "bg-surface-2 text-ink-muted border-line hover:text-ink"
+                }`}
+              >
+                <Radio className={`w-3.5 h-3.5 ${isLiveGpsActive ? "text-emerald-500 animate-pulse" : ""}`} />
+                <span className="hidden sm:inline">{isLiveGpsActive ? "GPS Live" : "GPS Off"}</span>
+              </button>
+            )}
             <DeviceBadge />
             <button
               type="button"
