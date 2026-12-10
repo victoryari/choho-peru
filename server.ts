@@ -1943,8 +1943,8 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
   const { ruc, series, number, amount, docType } = req.body;
   const cleanRuc = (ruc || "").trim();
 
-  if (!/^(10|20)\d{9}$/.test(cleanRuc)) {
-    return res.status(400).json({ error: "El RUC debe tener 11 dígitos y comenzar con 10 o 20." });
+  if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) {
+    return res.status(400).json({ error: "El RUC debe tener 11 dígitos y comenzar con 10, 15, 16, 17 o 20." });
   }
 
   let companyName = "Empresa Emisora SUNAT Registrada S.A.C.";

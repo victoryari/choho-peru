@@ -259,10 +259,10 @@ export function TravelBudgets({
   // Trigger SUNAT Online Validation
   const triggerSunatValidation = async (rucToValidate: string, ser: string, num: string, amt: number, doc: string) => {
     const cleanRuc = (rucToValidate || "").trim();
-    if (!/^(10|20)\d{9}$/.test(cleanRuc)) {
+    if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) {
       setSunatValidationResult({
         valid: false,
-        message: "El RUC debe tener 11 dígitos y empezar con 10 o 20."
+        message: "El RUC debe tener 11 dígitos y empezar con 10, 15, 16, 17 o 20."
       });
       return;
     }

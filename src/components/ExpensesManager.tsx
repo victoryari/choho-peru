@@ -127,8 +127,13 @@ export function ExpensesManager({
 
   // SUNAT Receipt Online Verification
   const handleValidateSunat = async () => {
-    if (!rucIssuer.trim() || rucIssuer.length < 11) {
-      alert("Por favor ingrese un número de RUC emisor válido 11 dígitos.");
+    const cleanRuc = (rucIssuer || "").trim();
+    if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) {
+      setSunatValidationResult({
+        valid: false,
+        sunatStatus: "RECHAZADO",
+        message: "El RUC debe tener 11 dígitos y comenzar con 10, 15, 16, 17 o 20."
+      });
       return;
     }
 
