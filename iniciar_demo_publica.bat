@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title CHOHO_TUNEL - Servidor Publico Cloudflare
 color 0A
 cls
@@ -11,7 +12,14 @@ echo  3. Tunel Publico: Cloudflare (HTTPS Seguro con SSL Oficial)
 echo ======================================================================
 echo.
 
-if not exist dist\server.cjs (
+if not exist "%~dp0cloudflared.exe" (
+    color 0C
+    echo [ERROR] No se encontro cloudflared.exe en "%~dp0"
+    pause
+    exit /b 1
+)
+
+if not exist "%~dp0dist\server.cjs" (
     echo [1/3] Compilando bundle de produccion...
     call npm run build
 ) else (
@@ -19,7 +27,7 @@ if not exist dist\server.cjs (
 )
 
 echo [2/3] Levantando Servidor Node.js en puerto 3010...
-start "CHOHO_BACKEND" cmd /c "title CHOHO_BACKEND && set "NODE_ENV=production" && set "PORT=3010" && npm start"
+start "CHOHO_BACKEND" cmd /c "cd /d "%~dp0" && title CHOHO_BACKEND && set "NODE_ENV=production" && set "PORT=3010" && npm start"
 
 timeout /t 3 /nobreak >nul
 
@@ -31,4 +39,11 @@ echo  Y COMPARTELO CON TUS USUARIOS PARA LAS PRUEBAS EN VIVO.
 echo ======================================================================
 echo.
 
-cloudflared.exe tunnel --url http://localhost:3010
+"%~dp0cloudflared.exe" tunnel --url http://localhost:3010 --protocol http2
+if %errorlevel% neq 0 (
+    color 0C
+    echo.
+    echo [ERROR] Cloudflare Tunnel se cerro con codigo %errorlevel%.
+    echo Verifica tu conexion a internet o firewall.
+    pause
+)
