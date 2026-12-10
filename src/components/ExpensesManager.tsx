@@ -36,6 +36,7 @@ export function ExpensesManager({
   const [isDraggingXml, setIsDraggingXml] = useState(false);
 
   // Verification & Loader states
+  const [isLookingUpRuc, setIsLookingUpRuc] = useState(false);
   const [isValidatingSunat, setIsValidatingSunat] = useState(false);
   const [sunatValidationResult, setSunatValidationResult] = useState<{
     valid: boolean;
@@ -135,7 +136,33 @@ export function ExpensesManager({
     }
   };
 
-  // SUNAT Receipt Online Verification
+  // Consulta rápida de Razón Social al completar los 11 dígitos del RUC
+  const handleLookupRucName = async (rucToQuery: string) => {
+    const cleanRuc = (rucToQuery || "").trim();
+    if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) return;
+    setIsLookingUpRuc(true);
+    try {
+      const res = await fetch(`/api/sunat/${cleanRuc}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.businessName) {
+          setCompanyName(data.businessName);
+        }
+      }
+    } catch {
+      // ignore silent lookup failure
+    } finally {
+      setIsLookingUpRuc(false);
+    }
+  };
+
+  // SUNAT Receipt Online Verification (requiere RUC + Serie + Número + Monto completos)
+  const isReadyToValidateSunat =
+    /^(10|15|16|17|20)\d{9}$/.test((rucIssuer || "").trim()) &&
+    series.trim().length > 0 &&
+    number.trim().length > 0 &&
+    Number(amount) > 0;
+
   const handleValidateSunat = async () => {
     const cleanRuc = (rucIssuer || "").trim();
     if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) {
@@ -147,9 +174,17 @@ export function ExpensesManager({
       return;
     }
 
+    if (!series.trim() || !number.trim() || !amount || Number(amount) <= 0) {
+      setSunatValidationResult({
+        valid: false,
+        sunatStatus: "RECHAZADO",
+        message: "Complete Serie, Número y Monto mayor a 0 antes de validar el comprobante."
+      });
+      return;
+    }
+
     setIsValidatingSunat(true);
     setSunatValidationResult(null);
-    setCompanyName("");
 
     try {
       const res = await fetch("/api/expenses/validate-sunat", {
@@ -157,9 +192,9 @@ export function ExpensesManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ruc: cleanRuc,
-          series: series || "F001",
-          number: number || "001",
-          amount: Number(amount) || 0,
+          series: series.trim().toUpperCase(),
+          number: number.trim(),
+          amount: Number(amount),
           docType
         })
       });
@@ -487,7 +522,7 @@ export function ExpensesManager({
               </>
             ) : (
               <>
-            {/* RUC Issuer & SUNAT Lookup */}
+            {/* RUC Issuer (Auto-busca Razón Social al completar 11 dígitos) */}
             <div className="space-y-1">
               <label className="text-xs text-ink-muted font-semibold uppercase block">RUC Emisor Comprobante</label>
               <div className="flex flex-col sm:flex-row gap-2">
@@ -501,19 +536,22 @@ export function ExpensesManager({
                     setRucIssuer(nextRuc);
                     setCompanyName("");
                     setSunatValidationResult(null);
+                    if (nextRuc.length === 11) {
+                      handleLookupRucName(nextRuc);
+                    }
                   }}
                   className="flex-1 min-w-0 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink font-mono focus-visible:outline-none min-h-[40px]"
                   required
                 />
                 <button
                   type="button"
-                  onClick={handleValidateSunat}
-                  disabled={isValidatingSunat || !rucIssuer}
-                  className="bg-ink-muted hover:bg-ink text-ink-inverse font-semibold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 min-h-[40px] shrink-0"
-                  title="Comprobar en el portal SUNAT"
+                  onClick={() => handleLookupRucName(rucIssuer)}
+                  disabled={isLookingUpRuc || rucIssuer.length < 11}
+                  className="bg-surface-2 hover:bg-surface-3 text-ink border border-line font-semibold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 min-h-[40px] shrink-0"
+                  title="Buscar Razón Social del RUC"
                 >
-                  {isValidatingSunat ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                  <span>Validar SUNAT</span>
+                  {isLookingUpRuc ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  <span>Buscar RUC</span>
                 </button>
               </div>
             </div>
@@ -570,11 +608,37 @@ export function ExpensesManager({
                   step="0.1"
                   placeholder="0.00"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                  onChange={(e) => {
+                    setAmount(e.target.value === "" ? "" : Number(e.target.value));
+                    setSunatValidationResult(null);
+                  }}
                   className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink font-mono font-bold focus-visible:outline-none min-h-[40px]"
                   required
                 />
               </div>
+            </div>
+
+            {/* Botón Validar Comprobante SUNAT (solo habilitado cuando RUC, Serie, Número y Monto están completos) */}
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={handleValidateSunat}
+                disabled={isValidatingSunat || !isReadyToValidateSunat}
+                className="w-full bg-ink-muted hover:bg-ink text-ink-inverse font-semibold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed min-h-[38px]"
+                title={
+                  isReadyToValidateSunat
+                    ? "Validar comprobante completo en SUNAT y verificar no duplicidad"
+                    : "Complete RUC (11 dígitos), Serie, Número y Monto para habilitar la validación"
+                }
+              >
+                {isValidatingSunat ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                <span>Validar Comprobante en SUNAT</span>
+              </button>
+              {!isReadyToValidateSunat && (
+                <p className="text-[10px] text-ink-subtle text-center">
+                  Complete RUC, Serie, Número y Monto para habilitar la validación del comprobante.
+                </p>
+              )}
             </div>
 
             {/* SUNAT Verification Banner */}

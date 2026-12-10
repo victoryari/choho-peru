@@ -1947,6 +1947,16 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
     return res.status(400).json({ error: "El RUC debe tener 11 dígitos y comenzar con 10, 15, 16, 17 o 20." });
   }
 
+  const cleanSeriesCheck = String(series || "").trim().toUpperCase();
+  const cleanNumberCheck = String(number || "").trim();
+  const numericAmountCheck = Number(amount);
+
+  if (!cleanSeriesCheck || !cleanNumberCheck || !numericAmountCheck || numericAmountCheck <= 0) {
+    return res.status(400).json({
+      error: "Para validar el comprobante en SUNAT debe ingresar RUC, Serie, Número y Monto mayor a 0."
+    });
+  }
+
   let companyName = "Empresa Emisora SUNAT Registrada S.A.C.";
   let condition = "HABIDO";
   let state = "ACTIVO";
