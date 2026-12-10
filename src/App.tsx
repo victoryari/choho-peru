@@ -312,10 +312,32 @@ export default function App() {
   const handleAddExpense = async (expense: Omit<TravelExpense, "id">) => {
     const newExpense: TravelExpense = { ...expense, id: `EXP-${Date.now()}` };
     setExpenses([newExpense, ...expenses]);
+    try {
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newExpense)
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setExpenses([created, ...expenses.filter((e) => e.id !== newExpense.id)]);
+      }
+    } catch (e) {
+      console.warn("Error guardando gasto en /api/expenses:", e);
+    }
   };
 
   const handleUpdateExpenseStatus = async (id: string, approvalStatus: "Pendiente" | "Aprobado" | "Observado") => {
     setExpenses(expenses.map(e => e.id === id ? { ...e, approvalStatus } : e));
+    try {
+      await fetch(`/api/expenses/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalStatus })
+      });
+    } catch (e) {
+      console.warn("Error actualizando estado del gasto en /api/expenses:", e);
+    }
   };
 
   const handleAddUser = async (user: Omit<User, "id">) => {

@@ -1785,7 +1785,7 @@ app.get("/api/shipping-guides/:id/xml", async (req, res) => {
 app.get("/api/expenses", async (req, res) => {
   try {
     const [rows]: any = await pool.query("SELECT * FROM expenses ORDER BY date DESC");
-    if (rows && rows.length > 0) {
+    if (Array.isArray(rows)) {
       const parsedExpenses = rows.map((e: any) => ({
         ...e,
         amount: Number(e.amount)
