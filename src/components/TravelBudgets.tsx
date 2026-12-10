@@ -547,9 +547,13 @@ export function TravelBudgets({
     );
     if (!ok) return;
 
-    await onUpdateBudget(b.id, { status: 'Anulado' });
-    setStatusMsg(`Asignación de viático de ${b.seller} (${b.id}) anulada correctamente.`);
-    setTimeout(() => setStatusMsg(null), 4000);
+    try {
+      await onUpdateBudget(b.id, { status: 'Anulado' });
+      setStatusMsg(`Asignación de viático de ${b.seller} (${b.id}) anulada correctamente.`);
+      setTimeout(() => setStatusMsg(null), 4000);
+    } catch {
+      alert("No se pudo anular el viático en el servidor. Si actualizaste el sistema recientemente, reinicia el servidor (detener_servicios.bat / iniciar_demo_publica.bat).");
+    }
   };
 
   // Submit Seller Budget (Create or Edit)
@@ -577,18 +581,22 @@ export function TravelBudgets({
           ? 'Crítico'
           : 'Activo';
 
-      await onUpdateBudget(editingBudget.id, {
-        seller,
-        sellerEmail: selectedUser?.email || editingBudget.sellerEmail || "",
-        assigned: nextAssigned,
-        balance: nextBalance,
-        status: nextStatus,
-        dueDate: resolvedDueDate,
-        daysLimit: resolvedDays,
-        notes: budgetNotes.trim()
-      });
-
-      setStatusMsg(`Asignación de ${seller} actualizada a S/ ${nextAssigned.toFixed(2)} (Plazo límite: ${resolvedDueDate}).`);
+      try {
+        await onUpdateBudget(editingBudget.id, {
+          seller,
+          sellerEmail: selectedUser?.email || editingBudget.sellerEmail || "",
+          assigned: nextAssigned,
+          balance: nextBalance,
+          status: nextStatus,
+          dueDate: resolvedDueDate,
+          daysLimit: resolvedDays,
+          notes: budgetNotes.trim()
+        });
+        setStatusMsg(`Asignación de ${seller} actualizada a S/ ${nextAssigned.toFixed(2)} (Plazo límite: ${resolvedDueDate}).`);
+      } catch {
+        alert("No se pudo actualizar el viático en el servidor. Si actualizaste el sistema recientemente, reinicia el servidor.");
+        return;
+      }
     } else {
       const assignedDate = new Date().toISOString().slice(0, 10);
 

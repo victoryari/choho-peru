@@ -591,6 +591,7 @@ export default function App() {
   };
 
   const handleUpdateTravelBudget = async (id: string, updates: Partial<import('./types').TravelBudget>) => {
+    const prevBudgets = travelBudgets;
     setTravelBudgets(travelBudgets.map(b => (b.id === id ? { ...b, ...updates } : b)));
     try {
       const res = await fetch(`/api/travel-budgets/${id}`, {
@@ -598,12 +599,16 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates)
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setTravelBudgets(travelBudgets.map(b => (b.id === id ? { ...b, ...updated } : b)));
+      if (!res.ok) {
+        setTravelBudgets(prevBudgets);
+        throw new Error(`Error HTTP ${res.status} al actualizar viático`);
       }
+      const updated = await res.json();
+      setTravelBudgets(prevBudgets.map(b => (b.id === id ? { ...b, ...updated } : b)));
     } catch (e) {
+      setTravelBudgets(prevBudgets);
       console.warn("Error actualizando presupuesto de viaje en /api/travel-budgets:", e);
+      throw e;
     }
   };
 
