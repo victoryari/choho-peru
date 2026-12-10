@@ -425,9 +425,26 @@ export function AdminPanel({
   const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserRole, setNewUserRole] = useState("Asesor Comercial");
-  const [newUserBranch, setNewUserBranch] = useState("Sede Trujillo");
+  const [newUserBranch, setNewUserBranch] = useState("Sede Lima");
   const [newUserDept, setNewUserDept] = useState("Ventas");
   const [newUserSalesZone, setNewUserSalesZone] = useState<import("../types").SalesZone>("Zona - Lima");
+
+  // Mantener la sede y departamento por defecto sincronizados con los registros activos
+  useEffect(() => {
+    const activeBranches = branchesList.filter((b) => b.status !== "INACTIVE");
+    if (activeBranches.length > 0 && !activeBranches.some((b) => b.name === newUserBranch)) {
+      const preferred = activeBranches.find((b) => b.name === "Sede Lima") || activeBranches[0];
+      setNewUserBranch(preferred.name);
+    }
+  }, [branchesList, newUserBranch]);
+
+  useEffect(() => {
+    const activeDepts = departmentsList.filter((d) => d.status !== "INACTIVE");
+    if (activeDepts.length > 0 && !activeDepts.some((d) => d.name === newUserDept)) {
+      const preferred = activeDepts.find((d) => d.name === "Ventas") || activeDepts[0];
+      setNewUserDept(preferred.name);
+    }
+  }, [departmentsList, newUserDept]);
   const [isAddingUser, setIsAddingUser] = useState(false);
   const [userMsg, setUserMsg] = useState("");
 
@@ -571,12 +588,24 @@ export function AdminPanel({
   };
 
   const handleStartUserEdit = (u: User) => {
+    const activeBranches = branchesList.filter((b) => b.status !== "INACTIVE");
+    const validBranch =
+      activeBranches.length === 0 || activeBranches.some((b) => b.name === u.branch)
+        ? u.branch
+        : (activeBranches.find((b) => b.name === "Sede Lima") || activeBranches[0]).name;
+
+    const activeDepts = departmentsList.filter((d) => d.status !== "INACTIVE");
+    const validDept =
+      activeDepts.length === 0 || activeDepts.some((d) => d.name === u.department)
+        ? u.department
+        : (activeDepts.find((d) => d.name === "Ventas") || activeDepts[0]).name;
+
     setEditingUser(u);
     setEditUserName(u.name);
     setEditUserEmail(u.email);
     setEditUserRole(u.role);
-    setEditUserBranch(u.branch);
-    setEditUserDept(u.department);
+    setEditUserBranch(validBranch);
+    setEditUserDept(validDept);
     setEditUserSalesZone(u.salesZone || "Zona - Lima");
     setEditUserStatus(u.status);
   };
