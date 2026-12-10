@@ -178,6 +178,19 @@ export default function App() {
     }
   }, [isOfflineMode, isLoggedIn]);
 
+  // Activar rastreo GPS automáticamente al iniciar sesión para vendedores en campo
+  useEffect(() => {
+    if (!isLoggedIn || !currentUser) return;
+    const roleLower = (currentUser.role || "").toLowerCase();
+    const isSupervisorOrAdmin =
+      roleLower.includes("admin") ||
+      roleLower.includes("finanz") ||
+      roleLower.includes("geren");
+    if (userPermissions.telemetry && !isSupervisorOrAdmin) {
+      setIsLiveGpsActive(true);
+    }
+  }, [isLoggedIn, currentUser?.id, userPermissions.telemetry]);
+
   // Sincronización automática en tiempo real (cada 8s y al enfocar la pestaña)
   // para que aprobaciones de viáticos, nuevas rendiciones y cotizaciones se reflejen sin recargar (F5).
   useEffect(() => {

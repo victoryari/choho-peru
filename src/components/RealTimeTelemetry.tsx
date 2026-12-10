@@ -110,14 +110,18 @@ export function RealTimeTelemetry(_props: RealTimeTelemetryProps) {
       if (live.lat && live.lng) {
         livePoints.push([live.lat, live.lng]);
 
+        const firstName = (live.advisor || "Vendedor").split(" ")[0];
         const liveIcon = L.divIcon({
           className: "live-radar-marker",
-          html: `<div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
-            <div style="position:absolute;inset:0;background-color:#10B981;opacity:0.35;border-radius:50%;animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></div>
-            <div style="position:relative;width:32px;height:32px;background-color:#059669;color:#fff;border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 4px 14px rgba(16,185,129,0.55);font-weight:bold;">📍</div>
+          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
+            <div style="background:#065F46;color:#fff;padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.28);border:1.5px solid #fff;margin-bottom:3px;font-family:sans-serif;">${firstName}</div>
+            <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+              <div style="position:absolute;inset:0;background-color:#10B981;opacity:0.35;border-radius:50%;animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></div>
+              <div style="position:relative;width:28px;height:28px;background-color:#059669;color:#fff;border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 4px 14px rgba(16,185,129,0.55);font-weight:bold;">📍</div>
+            </div>
           </div>`,
-          iconSize: [40, 40],
-          iconAnchor: [20, 20]
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
         });
 
         const liveMarker = L.marker([live.lat, live.lng], { icon: liveIcon });
