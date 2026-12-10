@@ -2270,8 +2270,15 @@ app.post("/api/telemetry", async (req, res) => {
 
 // Live GPS Tracking Store
 const inMemoryLiveLocations: Record<string, any> = {};
+const LIVE_GPS_TTL_MS = 90000; // Expira tras 90s sin señal
 
 app.get("/api/telemetry/live", (req, res) => {
+  const now = Date.now();
+  for (const key of Object.keys(inMemoryLiveLocations)) {
+    if (!inMemoryLiveLocations[key]?.lastPingMs || now - inMemoryLiveLocations[key].lastPingMs > LIVE_GPS_TTL_MS) {
+      delete inMemoryLiveLocations[key];
+    }
+  }
   res.json(Object.values(inMemoryLiveLocations));
 });
 
@@ -2287,11 +2294,20 @@ app.post("/api/telemetry/live", (req, res) => {
     lng: Number(lng),
     speed: speed != null ? Number(speed) : 0,
     accuracy: accuracy != null ? Number(accuracy) : 0,
+    lastPingMs: Date.now(),
     updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   };
 
   inMemoryLiveLocations[advisor] = locationData;
   res.json({ success: true, location: locationData });
+});
+
+app.post("/api/telemetry/live/stop", (req, res) => {
+  const advisor = req.body?.advisor;
+  if (advisor && inMemoryLiveLocations[advisor]) {
+    delete inMemoryLiveLocations[advisor];
+  }
+  res.json({ success: true });
 });
 
 // 8. BRANCHES API (Persistent CRUD)

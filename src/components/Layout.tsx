@@ -85,6 +85,14 @@ export function Layout({ children }: LayoutProps) {
   const pendingBillingQuotesCount = (quotes || []).filter(q => q && (q.status === 'Aceptada' || (q.status as string) === 'Aprobada')).length;
 
   const handleLogout = () => {
+    if (currentUser?.name) {
+      fetch("/api/telemetry/live/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ advisor: currentUser.name }),
+        keepalive: true
+      }).catch(() => {});
+    }
     localStorage.removeItem("choho_user");
     localStorage.removeItem("choho_token");
     setIsLoggedIn(false);
@@ -595,6 +603,13 @@ export function Layout({ children }: LayoutProps) {
                     );
                   } else {
                     setIsLiveGpsActive(false);
+                    if (currentUser?.name) {
+                      fetch("/api/telemetry/live/stop", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ advisor: currentUser.name })
+                      }).catch(() => {});
+                    }
                   }
                 }}
                 title={

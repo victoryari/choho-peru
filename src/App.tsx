@@ -312,9 +312,18 @@ export default function App() {
       );
     }, 20000);
 
+    const handlePageHide = () => {
+      if (navigator.sendBeacon && currentUser?.name) {
+        const blob = new Blob([JSON.stringify({ advisor: currentUser.name })], { type: "application/json" });
+        navigator.sendBeacon("/api/telemetry/live/stop", blob);
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+
     return () => {
       navigator.geolocation.clearWatch(watchId);
       clearInterval(heartbeatId);
+      window.removeEventListener("pagehide", handlePageHide);
       if (wakeLock && typeof wakeLock.release === "function") {
         wakeLock.release().catch(() => {});
       }
