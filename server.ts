@@ -1821,7 +1821,7 @@ app.get("/api/shipping-guides/:id/xml", async (req, res) => {
 // 6. EXPENSES API (Persistent CRUD)
 app.get("/api/expenses", async (req, res) => {
   try {
-    const [rows]: any = await pool.query("SELECT * FROM expenses ORDER BY date DESC");
+    const [rows]: any = await pool.query("SELECT * FROM expenses ORDER BY date DESC, id DESC");
     if (Array.isArray(rows)) {
       const parsedExpenses = rows.map((e: any) => ({
         ...e,

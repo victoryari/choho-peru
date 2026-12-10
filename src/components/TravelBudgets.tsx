@@ -1100,6 +1100,11 @@ export function TravelBudgets({
                   (exp.notes || "").toLowerCase().includes(q);
                 return matchSeller && matchStatus && matchSearch;
               })
+              .sort((a, b) => {
+                const dateCmp = (b.date || "").localeCompare(a.date || "");
+                if (dateCmp !== 0) return dateCmp;
+                return (b.id || "").localeCompare(a.id || "");
+              })
               .map((exp) => {
                 const linkedBudget = exp.budgetId ? budgets.find(b => b.id === exp.budgetId) : null;
                 return (

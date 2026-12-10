@@ -13,6 +13,11 @@ interface ExpensesManagerProps {
   travelBudgets?: import('../types').TravelBudget[];
 }
 
+const getTodayLocalDate = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 export function ExpensesManager({
   expensesList,
   onAddExpense,
@@ -25,6 +30,7 @@ export function ExpensesManager({
   // Form states
   const [category, setCategory] = useState<TravelExpense['category']>("Alimentación");
   const [docType, setDocType] = useState<TravelExpense['docType']>("Factura");
+  const [issueDate, setIssueDate] = useState<string>(getTodayLocalDate);
   const [rucIssuer, setRucIssuer] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [series, setSeries] = useState("");
@@ -79,6 +85,9 @@ export function ExpensesManager({
       const parsed = parseSunatInvoiceXml(xmlContent);
 
       setDocType(parsed.docType as any);
+      if (parsed.issueDate) {
+        setIssueDate(parsed.issueDate);
+      }
       setSeries(parsed.series);
       setNumber(parsed.number);
       setRucIssuer(parsed.rucIssuer);
@@ -246,7 +255,7 @@ export function ExpensesManager({
 
     const payload: Omit<TravelExpense, "id"> = {
       advisor: currentUserName,
-      date: new Date().toISOString().split("T")[0],
+      date: issueDate || getTodayLocalDate(),
       category,
       docType: isOtros ? "Ticket" : docType,
       rucIssuer: isOtros ? "00000000000" : rucIssuer,
@@ -264,6 +273,7 @@ export function ExpensesManager({
     await onAddExpense(payload);
 
     // Reset Form
+    setIssueDate(getTodayLocalDate());
     setRucIssuer("");
     setCompanyName("");
     setSeries("");
@@ -331,22 +341,28 @@ export function ExpensesManager({
   const activeBudgetWithDeadline = selectedBudget;
   const daysRemaining = selectedBudget ? selectedBudget.daysRemaining : null;
 
-  // Filtered List
-  const filteredExpenses = visibleExpenses.filter(item => {
-    if (!item) return false;
-    const matchesStatus = statusFilter === "all" || item.approvalStatus === statusFilter;
-    const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
-    const search = (searchTerm || "").toLowerCase();
-    const company = (item.companyName || "").toLowerCase();
-    const ruc = item.rucIssuer || "";
-    const advisor = (item.advisor || "").toLowerCase();
-    const id = (item.id || "").toLowerCase();
-    const matchesSearch = company.includes(search) ||
-                          ruc.includes(searchTerm) ||
-                          advisor.includes(search) ||
-                          id.includes(search);
-    return matchesStatus && matchesCategory && matchesSearch;
-  });
+  // Filtered List (ordenado por fecha de emisión descendente)
+  const filteredExpenses = visibleExpenses
+    .filter(item => {
+      if (!item) return false;
+      const matchesStatus = statusFilter === "all" || item.approvalStatus === statusFilter;
+      const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
+      const search = (searchTerm || "").toLowerCase();
+      const company = (item.companyName || "").toLowerCase();
+      const ruc = item.rucIssuer || "";
+      const advisor = (item.advisor || "").toLowerCase();
+      const id = (item.id || "").toLowerCase();
+      const matchesSearch = company.includes(search) ||
+                            ruc.includes(searchTerm) ||
+                            advisor.includes(search) ||
+                            id.includes(search);
+      return matchesStatus && matchesCategory && matchesSearch;
+    })
+    .sort((a, b) => {
+      const dateCmp = (b.date || "").localeCompare(a.date || "");
+      if (dateCmp !== 0) return dateCmp;
+      return (b.id || "").localeCompare(a.id || "");
+    });
 
   return (
     <div className="space-y-4 text-left">
@@ -490,6 +506,22 @@ export function ExpensesManager({
                 </select>
               </div>
               )}
+            </div>
+
+            {/* Fecha de Emisión / Registro */}
+            <div className="space-y-1">
+              <label className="text-xs text-ink-muted font-semibold uppercase flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-brand-fg" />
+                <span>{category === "Otros" ? "Fecha del Gasto / Registro" : "Fecha de Emisión del Comprobante"}</span>
+              </label>
+              <input
+                type="date"
+                value={issueDate}
+                max={getTodayLocalDate()}
+                onChange={(e) => setIssueDate(e.target.value)}
+                className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink font-mono focus-visible:outline-none min-h-[40px]"
+                required
+              />
             </div>
 
             {category === "Otros" ? (
