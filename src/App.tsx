@@ -174,6 +174,45 @@ export default function App() {
     }
   }, [isOfflineMode, isLoggedIn]);
 
+  // Sincronización automática en tiempo real (cada 8s y al enfocar la pestaña)
+  // para que aprobaciones de viáticos, nuevas rendiciones y cotizaciones se reflejen sin recargar (F5).
+  useEffect(() => {
+    if (!isLoggedIn || isOfflineMode) return;
+
+    const syncLiveOperationalData = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      try {
+        const [resExp, resBudgets, resQuotes] = await Promise.all([
+          fetch("/api/expenses"),
+          fetch("/api/travel-budgets"),
+          fetch("/api/quotes")
+        ]);
+        if (resExp.ok) {
+          const data = await resExp.json();
+          if (Array.isArray(data)) setExpenses(data);
+        }
+        if (resBudgets.ok) {
+          const data = await resBudgets.json();
+          if (Array.isArray(data)) setTravelBudgets(data);
+        }
+        if (resQuotes.ok) {
+          const data = await resQuotes.json();
+          if (Array.isArray(data)) setQuotes(data);
+        }
+      } catch {
+        // Silencioso en caso de micro-corte de red
+      }
+    };
+
+    const intervalId = setInterval(syncLiveOperationalData, 8000);
+    window.addEventListener("focus", syncLiveOperationalData);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", syncLiveOperationalData);
+    };
+  }, [isLoggedIn, isOfflineMode]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
