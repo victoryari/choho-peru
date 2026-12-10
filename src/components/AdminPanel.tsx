@@ -1160,11 +1160,13 @@ export function AdminPanel({
                     onChange={(e) => setNewUserBranch(e.target.value)}
                     className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
                   >
-                    {branchesList.map((b) => (
-                      <option key={b.id} value={b.name}>
-                        {b.name} {b.status === 'INACTIVE' ? '(Desactivada)' : ''}
-                      </option>
-                    ))}
+                    {branchesList
+                      .filter((b) => b.status !== 'INACTIVE')
+                      .map((b) => (
+                        <option key={b.id} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div className="space-y-1">
@@ -1174,11 +1176,13 @@ export function AdminPanel({
                     onChange={(e) => setNewUserDept(e.target.value)}
                     className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-success-fg font-medium focus-visible:outline-none"
                   >
-                    {departmentsList.map((d) => (
-                      <option key={d.id} value={d.name}>
-                        {d.name} {d.status === 'INACTIVE' ? '(Desactivado)' : ''}
-                      </option>
-                    ))}
+                    {departmentsList
+                      .filter((d) => d.status !== 'INACTIVE')
+                      .map((d) => (
+                        <option key={d.id} value={d.name}>
+                          {d.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -2046,11 +2050,13 @@ export function AdminPanel({
                     onChange={(e) => setEditUserBranch(e.target.value)}
                     className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
                   >
-                    {branchesList.map((b) => (
-                      <option key={b.id} value={b.name}>
-                        {b.name} {b.status === 'INACTIVE' ? '(Desactivada)' : ''}
-                      </option>
-                    ))}
+                    {branchesList
+                      .filter((b) => b.status !== 'INACTIVE' || b.name === editUserBranch)
+                      .map((b) => (
+                        <option key={b.id} value={b.name}>
+                          {b.name} {b.status === 'INACTIVE' ? '(Desactivada)' : ''}
+                        </option>
+                      ))}
                   </select>
                 </div>
 
@@ -2074,11 +2080,13 @@ export function AdminPanel({
                   onChange={(e) => setEditUserDept(e.target.value)}
                   className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-success-fg font-bold focus-visible:outline-none"
                 >
-                  {departmentsList.map((d) => (
-                    <option key={d.id} value={d.name}>
-                      {d.name} {d.status === 'INACTIVE' ? '(Desactivado)' : ''}
-                    </option>
-                  ))}
+                  {departmentsList
+                    .filter((d) => d.status !== 'INACTIVE' || d.name === editUserDept)
+                    .map((d) => (
+                      <option key={d.id} value={d.name}>
+                        {d.name} {d.status === 'INACTIVE' ? '(Desactivado)' : ''}
+                      </option>
+                    ))}
                 </select>
               </div>
 
