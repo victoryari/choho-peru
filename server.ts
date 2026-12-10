@@ -1810,8 +1810,8 @@ app.post("/api/expenses", async (req, res) => {
 
   try {
     await pool.query(
-      "INSERT INTO expenses (id, advisor, date, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [newExpense.id, newExpense.advisor, newExpense.date, newExpense.category, newExpense.docType, newExpense.rucIssuer, newExpense.companyName, newExpense.series, newExpense.number, newExpense.amount, newExpense.receiptImage || null, newExpense.sunatStatus, newExpense.approvalStatus, newExpense.notes || ""]
+      "INSERT INTO expenses (id, advisor, date, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [newExpense.id, newExpense.advisor, newExpense.date, newExpense.category, newExpense.docType, newExpense.rucIssuer, newExpense.companyName, newExpense.series, newExpense.number, newExpense.amount, newExpense.receiptImage || null, newExpense.sunatStatus, newExpense.approvalStatus, newExpense.notes || "", newExpense.budgetId || null]
     );
   } catch (error: any) {
     console.warn("[EXPENSES] Error registrando gasto en MySQL, respaldando en inMemoryExpenses:", error?.message);

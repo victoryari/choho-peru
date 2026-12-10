@@ -191,10 +191,22 @@ export function TravelBudgets({
     return Math.min(100, Math.max(0, (totalRendido / total) * 100));
   }, [pettyFund.assignedAmount, totalRendido]);
 
-  // Travel Budgets calculations (Vendedores reales desde la Base de Datos)
+  // Travel Budgets calculations (Vendedores reales e independientes por cada asignación)
   const computedBudgets = useMemo(() => {
+    const sellerBudgetCounts: Record<string, number> = {};
+    for (const b of budgets || []) {
+      const key = (b.seller || "").trim().toLowerCase();
+      sellerBudgetCounts[key] = (sellerBudgetCounts[key] || 0) + 1;
+    }
+
     return (budgets || []).map(b => {
-      const sellerExpenses = expenses.filter(e => e.advisor === b.seller && e.approvalStatus === 'Aprobado');
+      const sellerKey = (b.seller || "").trim().toLowerCase();
+      const hasSingleBudget = (sellerBudgetCounts[sellerKey] || 0) === 1;
+      const sellerExpenses = expenses.filter(e => {
+        if (e.approvalStatus !== 'Aprobado') return false;
+        if (e.budgetId) return e.budgetId === b.id;
+        return hasSingleBudget && (e.advisor || "").trim().toLowerCase() === sellerKey;
+      });
       const spent = sellerExpenses.reduce((sum, e) => sum + e.amount, 0);
       const balance = b.assigned - spent;
       const status = balance <= 0 ? 'Agotado' : (balance < (b.assigned * 0.2) ? 'Crítico' : 'Activo');

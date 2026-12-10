@@ -172,6 +172,7 @@ export interface TravelExpense {
   sunatStatus: 'ACEPTADO' | 'RECHAZADO' | 'PENDIENTE';
   approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado';
   notes?: string;
+  budgetId?: string;
 }
 
 export interface MaintenanceOrder {

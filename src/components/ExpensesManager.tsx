@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Receipt, Plus, ShieldCheck, ShieldAlert, CheckCircle2, Clock, Image as ImageIcon, Search, Download, Eye, FileText, Check, X, RefreshCw, Filter, DollarSign, Sparkles, UploadCloud, Wallet, Calendar } from "lucide-react";
 import { TravelExpense } from "../types";
 import { parseSunatInvoiceXml } from "../utils/sunatXmlParser";
@@ -55,6 +55,7 @@ export function ExpensesManager({
   const [searchTerm, setSearchTerm] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSuccess, setFormSuccess] = useState("");
+  const [selectedBudgetId, setSelectedBudgetId] = useState<string>("");
 
   const isFinanceOrAdmin = currentUserRole === "Admin General" || currentUserRole === "Jefe de Finanzas" || (currentUserRole || "").toLowerCase().includes("admin");
 
@@ -185,18 +186,11 @@ export function ExpensesManager({
     e.preventDefault();
     if (!rucIssuer.trim() || !amount || Number(amount) <= 0) return;
 
-    // Validate budget
-    if (travelBudgets) {
-      const myBudget = travelBudgets.find(b => b.seller === currentUserName);
-      if (myBudget) {
-        const sellerExpenses = expensesList.filter(exp => exp.advisor === currentUserName && (exp.approvalStatus === 'Aprobado' || exp.approvalStatus === 'Pendiente'));
-        const spent = sellerExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-        const balance = myBudget.assigned - spent;
-        
-        if (Number(amount) > balance) {
-          alert(`Presupuesto excedido. Su saldo disponible es S/${balance.toFixed(2)}.`);
-          return;
-        }
+    // Validate against the selected independent budget
+    if (myAssignedBudgets.length > 0 && selectedBudget) {
+      if (Number(amount) > selectedBudget.balance) {
+        alert(`Presupuesto excedido para este viático (${selectedBudget.notes || selectedBudget.id}). Su saldo disponible es S/${selectedBudget.balance.toFixed(2)}.`);
+        return;
       }
     }
 
@@ -215,7 +209,8 @@ export function ExpensesManager({
       receiptImage: receiptImage || "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=500",
       sunatStatus: sunatValidationResult?.sunatStatus || "ACEPTADO",
       approvalStatus: "Pendiente",
-      notes
+      notes,
+      budgetId: selectedBudget?.id || undefined
     };
 
     await onAddExpense(payload);
@@ -250,21 +245,43 @@ export function ExpensesManager({
   const totalPendiente = visibleExpenses.filter(e => e.approvalStatus === "Pendiente").reduce((acc, curr) => acc + curr.amount, 0);
   const validadosCount = visibleExpenses.filter(e => e.sunatStatus === "ACEPTADO").length;
 
-  // Presupuestos de viáticos asignados al vendedor actual
-  const myAssignedBudgets = (travelBudgets || []).filter((b) => {
+  // Presupuestos de viáticos independientes asignados al vendedor actual
+  const rawMyBudgets = (travelBudgets || []).filter((b) => {
     const matchEmail = currentUserEmail && b.sellerEmail && b.sellerEmail.toLowerCase() === currentUserEmail.toLowerCase();
     const matchName = (b.seller || "").trim().toLowerCase() === (currentUserName || "").trim().toLowerCase();
     return matchEmail || matchName;
   });
-  const myTotalAssigned = myAssignedBudgets.reduce((sum, b) => sum + Number(b.assigned || 0), 0);
-  const myTotalSpent = visibleExpenses
-    .filter((e) => e.approvalStatus !== "Observado")
-    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const myBalance = myTotalAssigned - myTotalSpent;
-  const activeBudgetWithDeadline = myAssignedBudgets.find((b) => b.dueDate) || myAssignedBudgets[0];
-  const daysRemaining = activeBudgetWithDeadline?.dueDate
-    ? Math.ceil((new Date(activeBudgetWithDeadline.dueDate + "T23:59:59").getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    : null;
+
+  const myAssignedBudgets = rawMyBudgets.map((b) => {
+    const isSingle = rawMyBudgets.length === 1;
+    const budgetExpenses = visibleExpenses.filter((e) => {
+      if (e.approvalStatus === "Observado") return false;
+      if (e.budgetId) return e.budgetId === b.id;
+      return isSingle;
+    });
+    const spent = budgetExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    const assignedAmt = Number(b.assigned || 0);
+    const balance = assignedAmt - spent;
+    const daysRemaining = b.dueDate
+      ? Math.ceil((new Date(b.dueDate + "T23:59:59").getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+      : null;
+    return { ...b, assigned: assignedAmt, spent, balance, daysRemaining };
+  });
+
+  useEffect(() => {
+    if (myAssignedBudgets.length > 0 && !myAssignedBudgets.some((b) => b.id === selectedBudgetId)) {
+      setSelectedBudgetId(myAssignedBudgets[0].id);
+    }
+  }, [myAssignedBudgets.length, selectedBudgetId]);
+
+  const selectedBudget =
+    myAssignedBudgets.find((b) => b.id === selectedBudgetId) || myAssignedBudgets[0] || null;
+
+  const myTotalAssigned = selectedBudget ? selectedBudget.assigned : 0;
+  const myTotalSpent = selectedBudget ? selectedBudget.spent : 0;
+  const myBalance = selectedBudget ? selectedBudget.balance : 0;
+  const activeBudgetWithDeadline = selectedBudget;
+  const daysRemaining = selectedBudget ? selectedBudget.daysRemaining : null;
 
   // Filtered List
   const filteredExpenses = visibleExpenses.filter(item => {
@@ -375,6 +392,23 @@ export function ExpensesManager({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
+            {myAssignedBudgets.length > 1 && (
+              <div className="space-y-1">
+                <label className="text-xs text-ink-muted font-semibold uppercase block">Viático / Asignación a Rendir</label>
+                <select
+                  value={selectedBudgetId}
+                  onChange={(e) => setSelectedBudgetId(e.target.value)}
+                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink font-semibold focus-visible:outline-none min-h-[40px]"
+                >
+                  {myAssignedBudgets.map((b, idx) => (
+                    <option key={b.id} value={b.id}>
+                      #{idx + 1} {b.notes ? `${b.notes} — ` : `${b.id} — `}Saldo: S/ {b.balance.toFixed(2)} (de S/ {b.assigned.toFixed(2)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1 min-w-0">
                 <label className="text-xs text-ink-muted font-semibold uppercase block truncate">Categoría</label>
@@ -581,7 +615,7 @@ export function ExpensesManager({
                     <div className="flex items-center gap-2 min-w-0">
                       <Wallet className="w-4 h-4 text-brand-fg shrink-0" />
                       <h4 className="font-extrabold text-sm text-ink font-display truncate">
-                        Mi Presupuesto de Viáticos Asignado
+                        {myAssignedBudgets.length > 1 ? `Mis Viáticos Asignados (${myAssignedBudgets.length})` : "Mi Presupuesto de Viáticos Asignado"}
                       </h4>
                       {activeBudgetWithDeadline?.notes && (
                         <span className="text-xs text-ink-subtle font-medium truncate">
@@ -612,6 +646,31 @@ export function ExpensesManager({
                       </div>
                     )}
                   </div>
+
+                  {myAssignedBudgets.length > 1 && (
+                    <div className="flex flex-wrap gap-2">
+                      {myAssignedBudgets.map((b, idx) => {
+                        const isSelected = b.id === selectedBudget?.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setSelectedBudgetId(b.id)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+                              isSelected
+                                ? "bg-brand text-brand-contrast border-brand shadow-xs"
+                                : "bg-surface-2/70 text-ink-muted hover:text-ink border-line"
+                            }`}
+                          >
+                            <span>#{idx + 1} {b.notes || b.id}</span>
+                            <span className={`font-mono text-[11px] px-1.5 py-0.2 rounded-md ${isSelected ? "bg-white/20 text-white" : "bg-surface text-brand-fg"}`}>
+                              S/ {b.balance.toFixed(2)} / {b.assigned.toFixed(2)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="bg-surface-2/60 rounded-xl p-3 border border-line/50">
