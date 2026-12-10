@@ -590,6 +590,23 @@ export default function App() {
     }
   };
 
+  const handleUpdateTravelBudget = async (id: string, updates: Partial<import('./types').TravelBudget>) => {
+    setTravelBudgets(travelBudgets.map(b => (b.id === id ? { ...b, ...updates } : b)));
+    try {
+      const res = await fetch(`/api/travel-budgets/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates)
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setTravelBudgets(travelBudgets.map(b => (b.id === id ? { ...b, ...updated } : b)));
+      }
+    } catch (e) {
+      console.warn("Error actualizando presupuesto de viaje en /api/travel-budgets:", e);
+    }
+  };
+
   const handleAddDiscountRule = async (rule: import('./types').DiscountRule) => {
     setDiscountRules([rule, ...discountRules]);
     try {
@@ -1001,7 +1018,7 @@ export default function App() {
             path="/travel-budgets" 
             element={
               userPermissions.travelBudgets ? (
-                <TravelBudgets budgets={travelBudgets} onAddBudget={handleAddTravelBudget} expenses={expenses} onUpdateExpenseStatus={handleUpdateExpenseStatus} currentUserName={currentUser?.name || "Administración"} currentUserRole={currentUser?.role} />
+                <TravelBudgets budgets={travelBudgets} onAddBudget={handleAddTravelBudget} onUpdateBudget={handleUpdateTravelBudget} expenses={expenses} onUpdateExpenseStatus={handleUpdateExpenseStatus} currentUserName={currentUser?.name || "Administración"} currentUserRole={currentUser?.role} />
               ) : (
                 <Navigate to={defaultRoute} replace />
               )

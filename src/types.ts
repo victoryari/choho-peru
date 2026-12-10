@@ -190,7 +190,7 @@ export interface TravelBudget {
   assigned: number;
   spent: number;
   balance: number;
-  status: 'Activo' | 'Crítico' | 'Agotado';
+  status: 'Activo' | 'Crítico' | 'Agotado' | 'Anulado';
   assignedDate?: string;
   dueDate?: string;
   daysLimit?: number;

@@ -1964,6 +1964,58 @@ app.post("/api/travel-budgets", async (req, res) => {
   res.status(201).json(newBudget);
 });
 
+app.put("/api/travel-budgets/:id", async (req, res) => {
+  const { id } = req.params;
+  const b = req.body || {};
+
+  try {
+    const [existingRows]: any = await pool.query("SELECT * FROM travel_budgets WHERE id = ?", [id]);
+    const current = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : null;
+    const updated = {
+      id,
+      seller: b.seller ?? current?.seller ?? "",
+      sellerEmail: b.sellerEmail ?? current?.sellerEmail ?? "",
+      assigned: b.assigned !== undefined ? Number(b.assigned) : Number(current?.assigned || 0),
+      spent: b.spent !== undefined ? Number(b.spent) : Number(current?.spent || 0),
+      balance:
+        b.balance !== undefined
+          ? Number(b.balance)
+          : (b.assigned !== undefined ? Number(b.assigned) - Number(current?.spent || 0) : Number(current?.balance || 0)),
+      status: b.status ?? current?.status ?? "Activo",
+      assignedDate: b.assignedDate ?? current?.assignedDate ?? new Date().toISOString().slice(0, 10),
+      dueDate: b.dueDate !== undefined ? b.dueDate : (current?.dueDate ?? ""),
+      daysLimit: b.daysLimit !== undefined ? (b.daysLimit ? Number(b.daysLimit) : null) : (current?.daysLimit ?? null),
+      notes: b.notes !== undefined ? b.notes : (current?.notes ?? ""),
+      createdBy: current?.createdBy ?? b.createdBy ?? "Administración"
+    };
+
+    await pool.query(
+      `UPDATE travel_budgets
+       SET seller = ?, sellerEmail = ?, assigned = ?, spent = ?, balance = ?, status = ?, dueDate = ?, daysLimit = ?, notes = ?
+       WHERE id = ?`,
+      [
+        updated.seller,
+        updated.sellerEmail,
+        updated.assigned,
+        updated.spent,
+        updated.balance,
+        updated.status,
+        updated.dueDate,
+        updated.daysLimit,
+        updated.notes,
+        id
+      ]
+    );
+
+    inMemoryTravelBudgets = inMemoryTravelBudgets.map((item) => (item.id === id ? { ...item, ...updated } : item));
+    return res.json(updated);
+  } catch (error: any) {
+    console.warn("[TRAVEL BUDGETS] Error actualizando en MySQL:", error?.message);
+    inMemoryTravelBudgets = inMemoryTravelBudgets.map((item) => (item.id === id ? { ...item, ...b } : item));
+    return res.json({ id, ...b });
+  }
+});
+
 app.delete("/api/travel-budgets/:id", async (req, res) => {
   const { id } = req.params;
   try {

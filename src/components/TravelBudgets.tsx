@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   Wallet, DollarSign, X, Receipt, Plus, Sparkles, FileSpreadsheet, Download, 
   UploadCloud, FileCheck, CheckCircle2, AlertCircle, AlertTriangle, ShieldCheck, 
-  Search, Filter, Trash2, Eye, Building2, Calendar, FileText, Check, RefreshCw, Users, Coins
+  Search, Filter, Trash2, Eye, Building2, Calendar, FileText, Check, RefreshCw, Users, Coins, Edit3, Ban
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { TravelBudget, TravelExpense, PettyCashExpense, PettyCashFund } from '../types';
@@ -13,6 +13,7 @@ import { useAppStore } from '../store/useAppStore';
 interface TravelBudgetsProps {
   budgets: TravelBudget[];
   onAddBudget: (budget: TravelBudget) => void;
+  onUpdateBudget?: (id: string, updates: Partial<TravelBudget>) => Promise<void> | void;
   expenses: TravelExpense[];
   onUpdateExpenseStatus?: (id: string, approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado') => Promise<void>;
   currentUserName?: string;
@@ -22,6 +23,7 @@ interface TravelBudgetsProps {
 export function TravelBudgets({ 
   budgets, 
   onAddBudget, 
+  onUpdateBudget,
   expenses,
   onUpdateExpenseStatus,
   currentUserName = "Administración",
@@ -54,6 +56,7 @@ export function TravelBudgets({
   const [isFundModalOpen, setIsFundModalOpen] = useState(false);
   const [selectedReceiptImage, setSelectedReceiptImage] = useState<string | null>(null);
   const [isTravelBudgetModalOpen, setIsTravelBudgetModalOpen] = useState(false);
+  const [editingBudget, setEditingBudget] = useState<TravelBudget | null>(null);
 
   // Fund Edit Form State
   const [fundAmountInput, setFundAmountInput] = useState<number | "">(2500);
@@ -214,12 +217,21 @@ export function TravelBudgets({
       });
       const spent = sellerExpenses.reduce((sum, e) => sum + e.amount, 0);
       const balance = b.assigned - spent;
-      const status = balance <= 0 ? 'Agotado' : (balance < (b.assigned * 0.2) ? 'Crítico' : 'Activo');
+      const status =
+        b.status === 'Anulado'
+          ? 'Anulado'
+          : balance <= 0
+          ? 'Agotado'
+          : balance < b.assigned * 0.2
+          ? 'Crítico'
+          : 'Activo';
       return { ...b, spent, balance, status };
     });
   }, [budgets, expenses]);
 
-  const totalAssignedVendedores = computedBudgets.reduce((sum, b) => sum + b.assigned, 0);
+  const totalAssignedVendedores = computedBudgets
+    .filter((b) => b.status !== 'Anulado')
+    .reduce((sum, b) => sum + b.assigned, 0);
 
   // Filtered Petty Cash Expenses
   const filteredPettyExpenses = useMemo(() => {
@@ -504,36 +516,107 @@ export function TravelBudgets({
     XLSX.writeFile(wb, `rendicion_caja_chica_${today}.xlsx`);
   };
 
-  // Submit Seller Budget
-  const handleSubmitSellerBudget = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!seller || !assigned || Number(assigned) <= 0) return;
-
-    const selectedUser = users.find((u) => u.name === seller);
-    const assignedDate = new Date().toISOString().slice(0, 10);
-
-    onAddBudget({
-      id: `TB-${Date.now().toString().slice(-6)}`,
-      seller,
-      sellerEmail: selectedUser?.email || "",
-      assigned: Number(assigned),
-      spent: 0,
-      balance: Number(assigned),
-      status: 'Activo',
-      assignedDate,
-      dueDate: dueDate || computeDueDateFromDays(Number(daysLimit) || 7),
-      daysLimit: Number(daysLimit) || 7,
-      notes: budgetNotes.trim(),
-      createdBy: currentUserName
-    });
-
-    setIsTravelBudgetModalOpen(false);
+  const handleOpenCreateBudgetModal = () => {
+    setEditingBudget(null);
     setSeller("");
     setAssigned("");
     setDaysLimit(7);
     setDueDate(computeDueDateFromDays(7));
     setBudgetNotes("");
-    setStatusMsg(`Presupuesto de S/ ${Number(assigned).toFixed(2)} asignado a ${seller} (Plazo límite: ${dueDate || computeDueDateFromDays(Number(daysLimit) || 7)}).`);
+    setIsTravelBudgetModalOpen(true);
+  };
+
+  const handleStartEditBudget = (b: TravelBudget) => {
+    setEditingBudget(b);
+    setSeller(b.seller);
+    setAssigned(b.assigned);
+    setDaysLimit(b.daysLimit || 7);
+    setDueDate(b.dueDate || computeDueDateFromDays(b.daysLimit || 7));
+    setBudgetNotes(b.notes || "");
+    setIsTravelBudgetModalOpen(true);
+  };
+
+  const handleVoidBudget = async (b: TravelBudget) => {
+    if (!onUpdateBudget) return;
+    const warningSpent =
+      b.spent > 0
+        ? `\n\nNota: Este viático ya tiene S/ ${b.spent.toFixed(2)} consumidos en sustentos aprobados.`
+        : "";
+    const ok = window.confirm(
+      `¿Seguro que deseas ANULAR la asignación de viático de ${b.seller} por S/ ${b.assigned.toFixed(2)}?${warningSpent}`
+    );
+    if (!ok) return;
+
+    await onUpdateBudget(b.id, { status: 'Anulado' });
+    setStatusMsg(`Asignación de viático de ${b.seller} (${b.id}) anulada correctamente.`);
+    setTimeout(() => setStatusMsg(null), 4000);
+  };
+
+  // Submit Seller Budget (Create or Edit)
+  const handleSubmitSellerBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!seller || !assigned || Number(assigned) <= 0) return;
+
+    const selectedUser = users.find((u) => u.name === seller);
+    const resolvedDueDate = dueDate || computeDueDateFromDays(Number(daysLimit) || 7);
+    const resolvedDays = Number(daysLimit) || 7;
+
+    if (editingBudget && onUpdateBudget) {
+      const nextAssigned = Number(assigned);
+      if (nextAssigned < editingBudget.spent) {
+        alert(`El monto asignado (S/ ${nextAssigned.toFixed(2)}) no puede ser menor al monto ya consumido (S/ ${editingBudget.spent.toFixed(2)}).`);
+        return;
+      }
+      const nextBalance = nextAssigned - editingBudget.spent;
+      const nextStatus: TravelBudget['status'] =
+        editingBudget.status === 'Anulado'
+          ? 'Anulado'
+          : nextBalance <= 0
+          ? 'Agotado'
+          : nextBalance < nextAssigned * 0.2
+          ? 'Crítico'
+          : 'Activo';
+
+      await onUpdateBudget(editingBudget.id, {
+        seller,
+        sellerEmail: selectedUser?.email || editingBudget.sellerEmail || "",
+        assigned: nextAssigned,
+        balance: nextBalance,
+        status: nextStatus,
+        dueDate: resolvedDueDate,
+        daysLimit: resolvedDays,
+        notes: budgetNotes.trim()
+      });
+
+      setStatusMsg(`Asignación de ${seller} actualizada a S/ ${nextAssigned.toFixed(2)} (Plazo límite: ${resolvedDueDate}).`);
+    } else {
+      const assignedDate = new Date().toISOString().slice(0, 10);
+
+      onAddBudget({
+        id: `TB-${Date.now().toString().slice(-6)}`,
+        seller,
+        sellerEmail: selectedUser?.email || "",
+        assigned: Number(assigned),
+        spent: 0,
+        balance: Number(assigned),
+        status: 'Activo',
+        assignedDate,
+        dueDate: resolvedDueDate,
+        daysLimit: resolvedDays,
+        notes: budgetNotes.trim(),
+        createdBy: currentUserName
+      });
+
+      setStatusMsg(`Presupuesto de S/ ${Number(assigned).toFixed(2)} asignado a ${seller} (Plazo límite: ${resolvedDueDate}).`);
+    }
+
+    setIsTravelBudgetModalOpen(false);
+    setEditingBudget(null);
+    setSeller("");
+    setAssigned("");
+    setDaysLimit(7);
+    setDueDate(computeDueDateFromDays(7));
+    setBudgetNotes("");
     setTimeout(() => setStatusMsg(null), 4000);
   };
 
@@ -586,7 +669,7 @@ export function TravelBudgets({
           ) : (
             <button
               type="button"
-              onClick={() => setIsTravelBudgetModalOpen(true)}
+              onClick={handleOpenCreateBudgetModal}
               className="btn-primary gap-2 shrink-0 cursor-pointer shadow-md shadow-brand/30"
             >
               <DollarSign className="w-4 h-4" />
@@ -953,7 +1036,7 @@ export function TravelBudgets({
               </h3>
               <button
                 type="button"
-                onClick={() => setIsTravelBudgetModalOpen(true)}
+                onClick={handleOpenCreateBudgetModal}
                 className="btn-primary text-xs py-2 px-3.5 gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" /> Nueva Asignación
@@ -970,22 +1053,23 @@ export function TravelBudgets({
                     <th className="py-3 px-4 text-right">Saldo Disponible</th>
                     <th className="py-3 px-4 text-center">Plazo / Fecha Límite</th>
                     <th className="py-3 px-4 text-center">Estado</th>
+                    <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60">
                   {computedBudgets.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-10 px-4 text-center text-xs text-ink-subtle font-medium">
+                      <td colSpan={7} className="py-10 px-4 text-center text-xs text-ink-subtle font-medium">
                         No hay presupuestos de viaje asignados en la base de datos. Haz clic en &quot;Nueva Asignación a Vendedor&quot; para registrar uno.
                       </td>
                     </tr>
                   ) : computedBudgets.map((b, i) => (
-                    <tr key={b.id || i} className="hover:bg-surface-2 transition-colors">
+                    <tr key={b.id || i} className={`hover:bg-surface-2 transition-colors ${b.status === 'Anulado' ? 'opacity-60' : ''}`}>
                       <td className="py-3 px-4">
-                        <div className="text-sm font-bold text-ink">{b.seller}</div>
+                        <div className={`text-sm font-bold text-ink ${b.status === 'Anulado' ? 'line-through' : ''}`}>{b.seller}</div>
                         {b.notes && <div className="text-micro text-ink-subtle italic">{b.notes}</div>}
                       </td>
-                      <td className="py-3 px-4 text-sm font-mono font-bold text-ink text-right">S/ {b.assigned.toFixed(2)}</td>
+                      <td className={`py-3 px-4 text-sm font-mono font-bold text-ink text-right ${b.status === 'Anulado' ? 'line-through' : ''}`}>S/ {b.assigned.toFixed(2)}</td>
                       <td className="py-3 px-4 text-sm font-mono text-rose-600 dark:text-rose-400 text-right">S/ {b.spent.toFixed(2)}</td>
                       <td className="py-3 px-4 text-sm font-mono font-black text-brand-fg text-right">S/ {b.balance.toFixed(2)}</td>
                       <td className="py-3 px-4 text-center">
@@ -1000,11 +1084,36 @@ export function TravelBudgets({
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-micro font-bold uppercase tracking-wide ${
-                          b.status === 'Activo' ? 'bg-success-soft text-success-fg' : 
-                          b.status === 'Agotado' ? 'bg-danger-soft text-danger-fg' : 'bg-danger-soft text-danger-fg'
+                          b.status === 'Activo' ? 'bg-success-soft text-success-fg' :
+                          b.status === 'Anulado' ? 'bg-surface-2 text-ink-subtle border border-line' :
+                          'bg-danger-soft text-danger-fg'
                         }`}>
                           {b.status}
                         </span>
+                      </td>
+                      <td className="py-3 px-4 text-center">
+                        {b.status === 'Anulado' ? (
+                          <span className="text-micro text-ink-subtle italic">Anulado</span>
+                        ) : (
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditBudget(b)}
+                              title="Editar asignación de viático"
+                              className="p-1.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-brand-fg transition-colors cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleVoidBudget(b)}
+                              title="Anular asignación de viático"
+                              className="p-1.5 rounded-lg border border-danger/30 bg-danger-soft/30 hover:bg-danger-soft text-danger-fg transition-colors cursor-pointer"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1850,7 +1959,10 @@ export function TravelBudgets({
             >
               <button
                 type="button"
-                onClick={() => setIsTravelBudgetModalOpen(false)}
+                onClick={() => {
+                  setIsTravelBudgetModalOpen(false);
+                  setEditingBudget(null);
+                }}
                 className="absolute top-4 right-4 text-ink-subtle hover:text-ink cursor-pointer p-1.5 rounded-xl hover:bg-surface-2"
               >
                 <X className="w-5 h-5" />
@@ -1858,7 +1970,7 @@ export function TravelBudgets({
 
               <h3 className="font-bold text-base mb-4 flex items-center gap-2 text-ink font-display">
                 <Users className="w-5 h-5 text-brand-fg" />
-                Asignar Presupuesto de Viaje a Vendedor
+                {editingBudget ? "Editar Asignación de Viático" : "Asignar Presupuesto de Viaje a Vendedor"}
               </h3>
 
               <form onSubmit={handleSubmitSellerBudget} className="space-y-4">
@@ -1975,7 +2087,7 @@ export function TravelBudgets({
                   type="submit"
                   className="btn-primary w-full mt-4"
                 >
-                  Confirmar Asignación
+                  {editingBudget ? "Guardar Cambios" : "Confirmar Asignación"}
                 </button>
               </form>
             </motion.div>
