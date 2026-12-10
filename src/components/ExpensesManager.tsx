@@ -89,6 +89,7 @@ export function ExpensesManager({
 
       // Auto validate SUNAT
       setIsValidatingSunat(true);
+      setSunatValidationResult(null);
       try {
         const res = await fetch("/api/expenses/validate-sunat", {
           method: "POST",
@@ -139,13 +140,14 @@ export function ExpensesManager({
 
     setIsValidatingSunat(true);
     setSunatValidationResult(null);
+    setCompanyName("");
 
     try {
       const res = await fetch("/api/expenses/validate-sunat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ruc: rucIssuer,
+          ruc: cleanRuc,
           series: series || "F001",
           number: number || "001",
           amount: Number(amount) || 0,
@@ -154,8 +156,16 @@ export function ExpensesManager({
       });
 
       const data = await res.json();
+      if (!res.ok) {
+        setSunatValidationResult({
+          valid: false,
+          sunatStatus: "RECHAZADO",
+          message: data?.error || "No se pudo validar el comprobante en SUNAT."
+        });
+        return;
+      }
       setSunatValidationResult(data);
-      if (data.companyName && !companyName) {
+      if (data.companyName) {
         setCompanyName(data.companyName);
       }
     } catch (err) {
@@ -218,6 +228,7 @@ export function ExpensesManager({
     setAmount("");
     setNotes("");
     setReceiptImage(undefined);
+    setXmlFileName(null);
     setSunatValidationResult(null);
     setIsSubmitting(false);
 
@@ -404,7 +415,12 @@ export function ExpensesManager({
                   maxLength={11}
                   placeholder="Ej. 20124567891"
                   value={rucIssuer}
-                  onChange={(e) => setRucIssuer(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => {
+                    const nextRuc = e.target.value.replace(/\D/g, "");
+                    setRucIssuer(nextRuc);
+                    setCompanyName("");
+                    setSunatValidationResult(null);
+                  }}
                   className="flex-1 min-w-0 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink font-mono focus-visible:outline-none min-h-[40px]"
                   required
                 />
@@ -442,7 +458,10 @@ export function ExpensesManager({
                   type="text"
                   placeholder="F001"
                   value={series}
-                  onChange={(e) => setSeries(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setSeries(e.target.value.toUpperCase());
+                    setSunatValidationResult(null);
+                  }}
                   className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink font-mono focus-visible:outline-none uppercase min-h-[40px]"
                   required
                 />
@@ -454,7 +473,10 @@ export function ExpensesManager({
                   type="text"
                   placeholder="0004521"
                   value={number}
-                  onChange={(e) => setNumber(e.target.value)}
+                  onChange={(e) => {
+                    setNumber(e.target.value);
+                    setSunatValidationResult(null);
+                  }}
                   className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink font-mono focus-visible:outline-none min-h-[40px]"
                   required
                 />

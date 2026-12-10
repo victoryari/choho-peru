@@ -1240,6 +1240,9 @@ export function TravelBudgets({
                               onChange={(e) => {
                                 const val = e.target.value.replace(/\D/g, '').slice(0, 11);
                                 setRucIssuer(val);
+                                setCompanyName("");
+                                setSunatValidationResult(null);
+                                setXmlSuccessNotice(null);
                                 if (val.length === 11) {
                                   triggerSunatValidation(val, series, number, Number(amount) || 0, docType);
                                 }
