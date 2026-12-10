@@ -341,6 +341,13 @@ export default function App() {
         body: JSON.stringify({ email: loginEmail, password: loginPassword })
       });
 
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error(
+          "El servidor backend (Node.js) no está respondiendo en esta URL. Inicia el sistema con iniciar_demo_publica.bat e ingresa desde http://localhost:3010 o el enlace actual de Cloudflare Tunnel."
+        );
+      }
+
       if (!res.ok) {
         const errorData = await res.json();
         throw new Error(errorData.error || "Error de credenciales");
