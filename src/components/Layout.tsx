@@ -224,7 +224,7 @@ export function Layout({ children }: LayoutProps) {
                   }`}
                 >
                   <ShoppingBag className="w-4 h-4 shrink-0" />
-                  {!isSidebarCollapsed && <span className="truncate">Catálogo de Repuestos</span>}
+                  {!isSidebarCollapsed && <span className="truncate">Catálogo de Productos</span>}
                 </Link>
               )}
             </nav>
