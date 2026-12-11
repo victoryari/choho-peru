@@ -117,7 +117,7 @@ export function Layout({ children }: LayoutProps) {
   const getPageTitle = () => {
     switch (location.pathname) {
       case "/": return "Sales & Performance Report";
-      case "/catalog": return "Catálogo de Repuestos & Transmisión";
+      case "/catalog": return "Catálogo de Productos & Transmisión";
       case "/inventory": return "Control de Inventario & Almacén";
       case "/picking": return "Picking & Empaque de Pedidos";
       case "/shipping-guides": return "Guías de Remisión Electrónicas (GRE)";
@@ -214,7 +214,7 @@ export function Layout({ children }: LayoutProps) {
               {userPermissions.catalog && (
                 <Link
                   to="/catalog"
-                  title={isSidebarCollapsed ? "Catálogo de Repuestos" : undefined}
+                  title={isSidebarCollapsed ? "Catálogo de Productos" : undefined}
                   className={`relative w-full rounded-xl text-xs font-semibold flex items-center transition-all cursor-pointer ${
                     isSidebarCollapsed ? "justify-center p-2.5 h-10" : "px-3 py-2 gap-3"
                   } ${
@@ -317,7 +317,7 @@ export function Layout({ children }: LayoutProps) {
                   <>
                     <Link
                       to="/cart"
-                      title={isSidebarCollapsed ? "Crear Presupuesto" : undefined}
+                      title={isSidebarCollapsed ? "Cotizaciones" : undefined}
                       className={`relative w-full rounded-xl text-xs font-semibold flex items-center transition-all cursor-pointer ${
                         isSidebarCollapsed ? "justify-center p-2.5 h-10" : "px-3 py-2 gap-3 justify-between"
                       } ${
@@ -328,7 +328,7 @@ export function Layout({ children }: LayoutProps) {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <FileText className="w-4 h-4 shrink-0" />
-                        {!isSidebarCollapsed && <span className="truncate">Crear Presupuesto</span>}
+                        {!isSidebarCollapsed && <span className="truncate">Cotizaciones</span>}
                       </div>
                       {budgetItems.length > 0 && (
                         <span
@@ -760,7 +760,7 @@ export function Layout({ children }: LayoutProps) {
                   {userPermissions.quotes && (
                     <>
                       <Link to="/cart" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
-                        <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Crear Presupuesto</span>
+                        <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Cotizaciones</span>
                       </Link>
                       <Link to="/quotes" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
                         <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Mis Cotizaciones</span>
