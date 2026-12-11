@@ -15,7 +15,125 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3010;
 
-app.use(express.json({ limit: "50mb" }));
+// Confiar en proxy inverso (Cloudflare Tunnel) para obtener IP real del cliente
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+// Cabeceras de seguridad HTTP
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "geolocation=(self), camera=(self)");
+  next();
+});
+
+// Limite de payload JSON (10MB protege memoria frente a peticiones gigantes, suficiente para fotos/Excel)
+app.use(express.json({ limit: "10mb" }));
+
+// --- RATE LIMITER EN MEMORIA (PROTECCIÓN CONTRA FUERZA BRUTA Y COLAPSO POR PETICIONES) ---
+function getClientIp(req: express.Request): string {
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) return cfIp.trim();
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
+  return req.ip || req.socket.remoteAddress || "unknown";
+}
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+function createRateLimiter(options: {
+  windowMs: number;
+  max: number;
+  message: string;
+  keyGenerator?: (req: express.Request) => string;
+}) {
+  const buckets = new Map<string, RateBucket>();
+
+  // Limpieza periódica de buckets expirados para evitar fuga de memoria
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, b] of buckets.entries()) {
+      if (b.resetAt <= now) buckets.delete(k);
+    }
+  }, Math.max(60_000, options.windowMs));
+  cleanupTimer.unref();
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now();
+    const key = options.keyGenerator ? options.keyGenerator(req) : getClientIp(req);
+    let bucket = buckets.get(key);
+
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 1, resetAt: now + options.windowMs };
+      buckets.set(key, bucket);
+    } else {
+      bucket.count += 1;
+    }
+
+    const remaining = Math.max(0, options.max - bucket.count);
+    const resetSec = Math.ceil((bucket.resetAt - now) / 1000);
+    res.setHeader("RateLimit-Limit", String(options.max));
+    res.setHeader("RateLimit-Remaining", String(remaining));
+    res.setHeader("RateLimit-Reset", String(resetSec));
+
+    if (bucket.count > options.max) {
+      res.setHeader("Retry-After", String(resetSec));
+      return res.status(429).json({
+        error: options.message,
+        retryAfterSeconds: resetSec
+      });
+    }
+    next();
+  };
+}
+
+// 1) Límite estricto de Login: máx 12 intentos por IP cada 15 minutos
+const loginRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  message: "Demasiados intentos de inicio de sesión. Por seguridad, espera unos minutos antes de volver a intentarlo.",
+  keyGenerator: (req) => {
+    const ip = getClientIp(req);
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    return `login:${ip}:${email}`;
+  }
+});
+
+// 2) Límite para cambio de contraseña: máx 10 peticiones por IP cada 15 minutos
+const passwordRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Demasiadas solicitudes de cambio de contraseña. Intenta nuevamente en unos minutos."
+});
+
+// 3) Límite de escritura/registro (POST/PUT/DELETE): máx 45 operaciones por minuto por IP
+const writeRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 45,
+  message: "Límite de registros por minuto alcanzado. Espera unos segundos antes de continuar."
+});
+
+// 4) Límite general de API: máx 240 peticiones por minuto por IP
+const apiGeneralRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  message: "Demasiadas peticiones al servidor. Espera unos segundos."
+});
+
+app.use("/api", apiGeneralRateLimiter);
+app.use("/api", (req, res, next) => {
+  if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE") {
+    if (req.path === "/auth/login" || req.path === "/auth/change-password") {
+      return next();
+    }
+    return writeRateLimiter(req, res, next);
+  }
+  next();
+});
 
 // Create MySQL connection pool with SSL support for TiDB Cloud / Remote DBs
 const dbHost = process.env.DB_HOST || process.env.HOST || "localhost";
@@ -34,6 +152,8 @@ export const pool = mysql.createPool({
   ssl: (process.env.DB_SSL === "true" || isRemoteDb) ? { rejectUnauthorized: false } : undefined,
   waitForConnections: true,
   connectionLimit: 10,
+  queueLimit: 50,
+  connectTimeout: 10000,
 });
 
 function toMysqlDatetime(dateInput?: string | Date | null): string {
@@ -261,9 +381,12 @@ async function initDatabase() {
 // --- REST API ENDPOINTS FOR FULL PERSISTENCE ---
 
 const JWT_SECRET = process.env.JWT_SECRET || "choho_secret_key_123";
+if (!process.env.JWT_SECRET) {
+  console.warn("[SEGURIDAD] JWT_SECRET no está definido en .env; define una clave secreta fuerte en producción.");
+}
 
-// 1. AUTHENTICATION (Login API)
-app.post("/api/auth/login", async (req, res) => {
+// 1. AUTHENTICATION (Login API con protección anti fuerza bruta)
+app.post("/api/auth/login", loginRateLimiter, async (req, res) => {
   const { email, password } = req.body;
   const cleanEmail = (email || "").trim().toLowerCase();
 
@@ -300,10 +423,10 @@ app.post("/api/auth/login", async (req, res) => {
     console.warn("[AUTH] Error consultando MySQL, recurriendo a inMemoryUsers:", error);
   }
 
-  // Fallback check against in-memory state
+  // Fallback check against in-memory state (solo contraseñas reales, sin clave maestra)
   const foundUser = inMemoryUsers.find(u => u.email.toLowerCase() === cleanEmail);
-  if (foundUser) {
-    if (password === foundUser.password || password === "123") {
+  if (foundUser && foundUser.password) {
+    if (password === foundUser.password) {
       if (foundUser.status !== "ACTIVE") {
         return res.status(403).json({ error: "Usuario suspendido o inactivo" });
       }
@@ -332,7 +455,7 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 // 1.1 CHANGE PASSWORD API
-app.post("/api/auth/change-password", async (req, res) => {
+app.post("/api/auth/change-password", passwordRateLimiter, async (req, res) => {
   const { userId, currentPassword, newPassword } = req.body;
 
   if (!userId) {
@@ -450,7 +573,7 @@ app.get("/api/users", async (req, res) => {
     const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone FROM users ORDER BY name ASC");
     if (rows && rows.length > 0) {
       inMemoryUsers.length = 0;
-      inMemoryUsers.push(...rows.map((u: any) => ({ ...u, password: "123" })));
+      inMemoryUsers.push(...rows.map((u: any) => ({ ...u, password: "" })));
       return res.json(rows);
     }
   } catch (error) {
@@ -461,10 +584,17 @@ app.get("/api/users", async (req, res) => {
 
 app.post("/api/users", async (req, res) => {
   const user = req.body;
+  if (!user?.name || !user?.email || !user?.role) {
+    return res.status(400).json({ error: "Nombre, correo y rol son obligatorios." });
+  }
   if (!user.id) {
     user.id = `CH-${Math.floor(10000 + Math.random() * 90000)}`;
   }
   try {
+    const [existing]: any = await pool.query("SELECT id FROM users WHERE LOWER(email) = ?", [String(user.email).trim().toLowerCase()]);
+    if (Array.isArray(existing) && existing.length > 0) {
+      return res.status(409).json({ error: "Ya existe un usuario registrado con ese correo." });
+    }
     const passwordHash = await bcrypt.hash(user.password || "123", 10);
     await pool.query(
       "INSERT INTO users (id, name, email, password_hash, role, status, branch, department, sales_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -3603,6 +3733,23 @@ app.post("/api/payments/:id/reconcile", async (req, res) => {
     console.error("[PAYMENTS RECONCILE] Error actualizando estado:", error);
     res.status(500).json({ error: "No se pudo actualizar el estado de conciliación." });
   }
+});
+
+// Manejo estructurado de errores de payload y JSON en API (evita caída del servidor)
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Endpoint API no encontrado" });
+});
+
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) return next();
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ error: "El archivo o solicitud excede el límite permitido (10 MB)." });
+  }
+  if (err instanceof SyntaxError && "body" in err) {
+    return res.status(400).json({ error: "Formato JSON inválido." });
+  }
+  console.error("[API ERROR]", err?.message || err);
+  res.status(500).json({ error: "Error interno del servidor." });
 });
 
 // START SERVER & DATABASE ENGINE
