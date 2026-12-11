@@ -34,6 +34,7 @@
     "react-dom": "^19.0.1",
     "react-router-dom": "^7.18.3",
     "tsx": "^4.21.0",
+    "ubigeo-peru": "^2.0.2",
     "xlsx": "^0.18.5",
     "zustand": "^5.0.15"
   },

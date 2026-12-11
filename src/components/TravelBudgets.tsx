@@ -3,11 +3,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   Wallet, DollarSign, X, Receipt, Plus, Sparkles, FileSpreadsheet, Download, 
   UploadCloud, FileCheck, CheckCircle2, AlertCircle, AlertTriangle, ShieldCheck, 
-  Search, Filter, Trash2, Eye, Building2, Calendar, FileText, Check, RefreshCw, Users, Coins, Edit3, Ban
+  Search, Filter, Trash2, Eye, Building2, Calendar, FileText, Check, RefreshCw, Users, Coins, Edit3, Ban, MapPin
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { TravelBudget, TravelExpense, PettyCashExpense, PettyCashFund } from '../types';
 import { parseSunatInvoiceXml, ParsedSunatInvoice } from '../utils/sunatXmlParser';
+import { formatExpenseLocation } from '../utils/ubigeoPeru';
 import { useAppStore } from '../store/useAppStore';
 
 interface TravelBudgetsProps {
@@ -33,6 +34,7 @@ export function TravelBudgets({
   // Navigation Tabs: 'petty-cash' | 'travel-budgets' | 'seller-expenses'
   const [activeTab, setActiveTab] = useState<'petty-cash' | 'travel-budgets' | 'seller-expenses'>('petty-cash');
   const [sellerFilter, setSellerFilter] = useState<string>("all");
+  const [sellerDepartmentFilter, setSellerDepartmentFilter] = useState<string>("all");
   const [sellerStatusFilter, setSellerStatusFilter] = useState<string>("all");
   const [sellerSearch, setSellerSearch] = useState<string>("");
 
@@ -1170,7 +1172,7 @@ export function TravelBudgets({
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
               <input
                 type="text"
-                placeholder="Buscar por vendedor, RUC, empresa o detalle..."
+                placeholder="Buscar por vendedor, RUC, empresa, zona o distrito..."
                 value={sellerSearch}
                 onChange={(e) => setSellerSearch(e.target.value)}
                 className="w-full bg-surface-2 border-none rounded-xl pl-9 pr-3 py-2 text-xs text-ink focus-visible:outline-none"
@@ -1187,6 +1189,19 @@ export function TravelBudgets({
                 {Array.from(new Set(expenses.map(e => e.advisor).filter(Boolean))).map(adv => (
                   <option key={adv} value={adv}>{adv}</option>
                 ))}
+              </select>
+
+              <select
+                value={sellerDepartmentFilter}
+                onChange={(e) => setSellerDepartmentFilter(e.target.value)}
+                className="bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-none cursor-pointer"
+              >
+                <option value="all">Todos los Dptos.</option>
+                {Array.from(new Set(expenses.map(e => e.department).filter(Boolean) as string[]))
+                  .sort((a, b) => a.localeCompare(b, "es"))
+                  .map(dep => (
+                    <option key={dep} value={dep}>{dep}</option>
+                  ))}
               </select>
 
               <select
@@ -1207,15 +1222,18 @@ export function TravelBudgets({
             {expenses
               .filter(exp => {
                 const matchSeller = sellerFilter === "all" || exp.advisor === sellerFilter;
+                const matchDepartment = sellerDepartmentFilter === "all" || exp.department === sellerDepartmentFilter;
                 const matchStatus = sellerStatusFilter === "all" || exp.approvalStatus === sellerStatusFilter;
                 const q = sellerSearch.toLowerCase();
+                const locationText = formatExpenseLocation(exp).toLowerCase();
                 const matchSearch =
                   !q ||
                   (exp.advisor || "").toLowerCase().includes(q) ||
                   (exp.companyName || "").toLowerCase().includes(q) ||
                   (exp.rucIssuer || "").includes(q) ||
-                  (exp.notes || "").toLowerCase().includes(q);
-                return matchSeller && matchStatus && matchSearch;
+                  (exp.notes || "").toLowerCase().includes(q) ||
+                  locationText.includes(q);
+                return matchSeller && matchDepartment && matchStatus && matchSearch;
               })
               .sort((a, b) => {
                 const dateCmp = (b.date || "").localeCompare(a.date || "");
@@ -1268,6 +1286,13 @@ export function TravelBudgets({
                           </>
                         )}
                       </div>
+
+                      {formatExpenseLocation(exp) && (
+                        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+                          <MapPin className="w-3.5 h-3.5 text-brand-fg shrink-0" />
+                          <span className="truncate font-medium">{formatExpenseLocation(exp)}</span>
+                        </div>
+                      )}
 
                       {exp.notes && (
                         <p className="text-xs text-ink-subtle italic">&quot;{exp.notes}&quot;</p>

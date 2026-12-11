@@ -173,6 +173,10 @@ export interface TravelExpense {
   approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado';
   notes?: string;
   budgetId?: string;
+  zone?: string;
+  department?: string;
+  province?: string;
+  district?: string;
 }
 
 export interface MaintenanceOrder {

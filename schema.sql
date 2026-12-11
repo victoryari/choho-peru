@@ -91,7 +91,12 @@ CREATE TABLE IF NOT EXISTS expenses (
   receiptImage LONGTEXT,
   sunatStatus VARCHAR(50) DEFAULT 'ACEPTADO',
   approvalStatus VARCHAR(50) DEFAULT 'Pendiente',
-  notes TEXT
+  notes TEXT,
+  budgetId VARCHAR(64) NULL,
+  zone VARCHAR(120) NULL,
+  department VARCHAR(100) NULL,
+  province VARCHAR(100) NULL,
+  district VARCHAR(100) NULL
 );
 
 CREATE TABLE IF NOT EXISTS telemetry (

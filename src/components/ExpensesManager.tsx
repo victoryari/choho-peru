@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { Receipt, Plus, ShieldCheck, ShieldAlert, CheckCircle2, Clock, Image as ImageIcon, Search, Download, Eye, FileText, Check, X, RefreshCw, Filter, DollarSign, Sparkles, UploadCloud, Wallet, Calendar } from "lucide-react";
+import { Receipt, Plus, ShieldCheck, ShieldAlert, CheckCircle2, Clock, Image as ImageIcon, Search, Download, Eye, FileText, Check, X, RefreshCw, Filter, DollarSign, Sparkles, UploadCloud, Wallet, Calendar, MapPin } from "lucide-react";
 import { TravelExpense } from "../types";
 import { parseSunatInvoiceXml } from "../utils/sunatXmlParser";
+import {
+  PERU_DEPARTMENTS,
+  getProvincesByDepartment,
+  getDistrictsByProvince,
+  formatExpenseLocation
+} from "../utils/ubigeoPeru";
 
 interface ExpensesManagerProps {
   expensesList: TravelExpense[];
@@ -31,6 +37,10 @@ export function ExpensesManager({
   const [category, setCategory] = useState<TravelExpense['category']>("Alimentación");
   const [docType, setDocType] = useState<TravelExpense['docType']>("Factura");
   const [issueDate, setIssueDate] = useState<string>(getTodayLocalDate);
+  const [zone, setZone] = useState("");
+  const [department, setDepartment] = useState("");
+  const [province, setProvince] = useState("");
+  const [district, setDistrict] = useState("");
   const [rucIssuer, setRucIssuer] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [series, setSeries] = useState("");
@@ -63,6 +73,9 @@ export function ExpensesManager({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSuccess, setFormSuccess] = useState("");
   const [selectedBudgetId, setSelectedBudgetId] = useState<string>("");
+
+  const availableProvinces = getProvincesByDepartment(department);
+  const availableDistricts = getDistrictsByProvince(department, province);
 
   const roleLower = (currentUserRole || "").toLowerCase();
   const isFinanceOrAdmin =
@@ -238,6 +251,10 @@ export function ExpensesManager({
     e.preventDefault();
     const isOtros = category === "Otros";
     if ((!isOtros && !rucIssuer.trim()) || !amount || Number(amount) <= 0) return;
+    if (!zone.trim() || !department || !province || !district) {
+      alert("Por favor complete la ubicación del gasto: Zona, Departamento, Provincia y Distrito.");
+      return;
+    }
     if (isOtros && !notes.trim()) {
       alert("Por favor ingrese el detalle del gasto (ej. Pasajes, movilidad local).");
       return;
@@ -267,13 +284,21 @@ export function ExpensesManager({
       sunatStatus: isOtros ? "PENDIENTE" : (sunatValidationResult?.sunatStatus || "ACEPTADO"),
       approvalStatus: "Pendiente",
       notes,
-      budgetId: selectedBudget?.id || undefined
+      budgetId: selectedBudget?.id || undefined,
+      zone: zone.trim(),
+      department,
+      province,
+      district
     };
 
     await onAddExpense(payload);
 
     // Reset Form
     setIssueDate(getTodayLocalDate());
+    setZone("");
+    setDepartment("");
+    setProvince("");
+    setDistrict("");
     setRucIssuer("");
     setCompanyName("");
     setSeries("");
@@ -353,10 +378,12 @@ export function ExpensesManager({
       const ruc = item.rucIssuer || "";
       const advisor = (item.advisor || "").toLowerCase();
       const id = (item.id || "").toLowerCase();
+      const locationText = formatExpenseLocation(item).toLowerCase();
       const matchesSearch = company.includes(search) ||
                             ruc.includes(searchTerm) ||
                             advisor.includes(search) ||
-                            id.includes(search);
+                            id.includes(search) ||
+                            locationText.includes(search);
       return matchesStatus && matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
@@ -523,6 +550,88 @@ export function ExpensesManager({
                 className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink font-mono focus-visible:outline-none min-h-[40px]"
                 required
               />
+            </div>
+
+            {/* Ubicación del Gasto: Zona + Ubigeo Oficial Perú (Departamento, Provincia, Distrito) */}
+            <div className="p-3 rounded-xl bg-surface-2/40 border border-line/70 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink uppercase">
+                <MapPin className="w-3.5 h-3.5 text-brand-fg shrink-0" />
+                <span>Ubicación del Gasto</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1 min-w-0">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Zona</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Zona Norte / Selva Central"
+                    value={zone}
+                    onChange={(e) => setZone(e.target.value)}
+                    className="w-full bg-surface border border-line/70 focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none min-h-[38px]"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1 min-w-0">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Departamento</label>
+                  <select
+                    value={department}
+                    onChange={(e) => {
+                      setDepartment(e.target.value);
+                      setProvince("");
+                      setDistrict("");
+                    }}
+                    className="w-full bg-surface border border-line/70 focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-2.5 py-2 text-xs text-ink font-semibold focus-visible:outline-none min-h-[38px] truncate"
+                    required
+                  >
+                    <option value="">Seleccionar...</option>
+                    {PERU_DEPARTMENTS.map((dep) => (
+                      <option key={dep} value={dep}>
+                        {dep}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1 min-w-0">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Provincia</label>
+                  <select
+                    value={province}
+                    onChange={(e) => {
+                      setProvince(e.target.value);
+                      setDistrict("");
+                    }}
+                    disabled={!department}
+                    className="w-full bg-surface border border-line/70 focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-2.5 py-2 text-xs text-ink font-semibold focus-visible:outline-none min-h-[38px] truncate disabled:opacity-50 disabled:cursor-not-allowed"
+                    required
+                  >
+                    <option value="">{department ? "Seleccionar..." : "Elige dpto..."}</option>
+                    {availableProvinces.map((prov) => (
+                      <option key={prov} value={prov}>
+                        {prov}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1 min-w-0">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Distrito</label>
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    disabled={!province}
+                    className="w-full bg-surface border border-line/70 focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-2.5 py-2 text-xs text-ink font-semibold focus-visible:outline-none min-h-[38px] truncate disabled:opacity-50 disabled:cursor-not-allowed"
+                    required
+                  >
+                    <option value="">{province ? "Seleccionar..." : "Elige prov..."}</option>
+                    {availableDistricts.map((dist) => (
+                      <option key={dist} value={dist}>
+                        {dist}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
 
             {category === "Otros" ? (
@@ -886,7 +995,7 @@ export function ExpensesManager({
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle" />
                   <input
                     type="text"
-                    placeholder="Buscar RUC, emisor..."
+                    placeholder="Buscar RUC, emisor, zona, distrito..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="bg-surface-2 border-none rounded-xl pl-8 pr-3 py-1.5 text-xs focus-visible:outline-none"
@@ -946,6 +1055,13 @@ export function ExpensesManager({
                         <span>•</span>
                         <span>Asesor: <strong className="text-ink dark:text-ink-muted">{exp.advisor}</strong></span>
                       </div>
+
+                      {formatExpenseLocation(exp) && (
+                        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+                          <MapPin className="w-3.5 h-3.5 text-brand-fg shrink-0" />
+                          <span className="truncate font-medium">{formatExpenseLocation(exp)}</span>
+                        </div>
+                      )}
 
                       {exp.notes && (
                         <p className="text-xs text-ink-subtle italic">"{exp.notes}"</p>

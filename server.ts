@@ -1847,8 +1847,28 @@ app.post("/api/expenses", async (req, res) => {
 
   try {
     await pool.query(
-      "INSERT INTO expenses (id, advisor, date, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [newExpense.id, newExpense.advisor, newExpense.date, newExpense.category, newExpense.docType, newExpense.rucIssuer, newExpense.companyName, newExpense.series, newExpense.number, newExpense.amount, newExpense.receiptImage || null, newExpense.sunatStatus, newExpense.approvalStatus, newExpense.notes || "", newExpense.budgetId || null]
+      "INSERT INTO expenses (id, advisor, date, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [
+        newExpense.id,
+        newExpense.advisor,
+        newExpense.date,
+        newExpense.category,
+        newExpense.docType,
+        newExpense.rucIssuer,
+        newExpense.companyName,
+        newExpense.series,
+        newExpense.number,
+        newExpense.amount,
+        newExpense.receiptImage || null,
+        newExpense.sunatStatus,
+        newExpense.approvalStatus,
+        newExpense.notes || "",
+        newExpense.budgetId || null,
+        (newExpense.zone || "").trim() || null,
+        (newExpense.department || "").trim() || null,
+        (newExpense.province || "").trim() || null,
+        (newExpense.district || "").trim() || null
+      ]
     );
   } catch (error: any) {
     console.warn("[EXPENSES] Error registrando gasto en MySQL, respaldando en inMemoryExpenses:", error?.message);
@@ -1882,7 +1902,11 @@ app.put("/api/expenses/:id", async (req, res) => {
 
     if (updatedData.approvalStatus) { updates.push("approvalStatus = ?"); values.push(updatedData.approvalStatus); }
     if (updatedData.sunatStatus) { updates.push("sunatStatus = ?"); values.push(updatedData.sunatStatus); }
-    if (updatedData.notes) { updates.push("notes = ?"); values.push(updatedData.notes); }
+    if (updatedData.notes !== undefined) { updates.push("notes = ?"); values.push(updatedData.notes); }
+    if (updatedData.zone !== undefined) { updates.push("zone = ?"); values.push((updatedData.zone || "").trim() || null); }
+    if (updatedData.department !== undefined) { updates.push("department = ?"); values.push((updatedData.department || "").trim() || null); }
+    if (updatedData.province !== undefined) { updates.push("province = ?"); values.push((updatedData.province || "").trim() || null); }
+    if (updatedData.district !== undefined) { updates.push("district = ?"); values.push((updatedData.district || "").trim() || null); }
 
     if (updates.length > 0) {
       values.push(id);
