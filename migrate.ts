@@ -341,6 +341,11 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
     sql: "ALTER TABLE expenses ADD COLUMN district VARCHAR(100) NULL",
     silencioso: true
   },
+  {
+    nombre: "expenses.registeredAt",
+    sql: "ALTER TABLE expenses ADD COLUMN registeredAt VARCHAR(30) NULL",
+    silencioso: true
+  },
 
   // --- Campos para cotizaciones comerciales y contacto WhatsApp ---
   {

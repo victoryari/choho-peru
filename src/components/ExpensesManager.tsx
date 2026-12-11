@@ -542,7 +542,7 @@ export function ExpensesManager({
             <div className="space-y-1">
               <label className="text-xs text-ink-muted font-semibold uppercase flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-brand-fg" />
-                <span>{category === "Otros" ? "Fecha del Gasto / Registro" : "Fecha de Emisión del Comprobante"}</span>
+                <span>{category === "Otros" ? "Fecha de Emisión / Gasto" : "Fecha de Emisión del Comprobante"}</span>
               </label>
               <input
                 type="date"
@@ -1036,7 +1036,12 @@ export function ExpensesManager({
                         <span className="text-xs bg-line/60 dark:bg-surface-2 text-ink dark:text-ink-muted font-semibold px-2 py-0.5 rounded-md">
                           {exp.category}
                         </span>
-                        <span className="text-xs font-mono text-ink-subtle">{exp.date}</span>
+                        <span className="text-xs font-mono text-ink-subtle">Emisión: {exp.date}</span>
+                        {exp.registeredAt && (
+                          <span className="text-xs font-mono text-ink-subtle bg-surface-2 px-2 py-0.5 rounded-md">
+                            Registro: {exp.registeredAt}
+                          </span>
+                        )}
 
                         {/* SUNAT Badge */}
                         <span className={`text-micro font-mono font-bold px-2 py-0.5 rounded-full border ${

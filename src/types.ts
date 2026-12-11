@@ -161,6 +161,7 @@ export interface TravelExpense {
   id: string;
   advisor: string;
   date: string;
+  registeredAt?: string;
   category: 'Alimentación' | 'Hospedaje' | 'Transporte' | 'Peaje' | 'Mantenimiento' | 'Otros';
   docType: 'Factura' | 'Boleta' | 'Ticket';
   rucIssuer: string;

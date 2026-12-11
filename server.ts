@@ -1838,20 +1838,23 @@ app.get("/api/expenses", async (req, res) => {
 });
 
 app.post("/api/expenses", async (req, res) => {
+  const registeredAt = new Date().toLocaleString("sv-SE", { timeZone: "America/Lima" }).slice(0, 16);
   const newExpense = {
     ...req.body,
     id: req.body.id || `EXP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    registeredAt,
     sunatStatus: req.body.sunatStatus || "ACEPTADO",
     approvalStatus: req.body.approvalStatus || "Pendiente"
   };
 
   try {
     await pool.query(
-      "INSERT INTO expenses (id, advisor, date, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO expenses (id, advisor, date, registeredAt, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         newExpense.id,
         newExpense.advisor,
         newExpense.date,
+        newExpense.registeredAt,
         newExpense.category,
         newExpense.docType,
         newExpense.rucIssuer,

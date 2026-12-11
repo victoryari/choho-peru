@@ -1261,7 +1261,12 @@ export function TravelBudgets({
                             Viático: {linkedBudget.notes || linkedBudget.id}
                           </span>
                         )}
-                        <span className="text-xs font-mono text-ink-subtle">{exp.date}</span>
+                        <span className="text-xs font-mono text-ink-subtle">Emisión: {exp.date}</span>
+                        {exp.registeredAt && (
+                          <span className="text-xs font-mono text-ink-subtle bg-surface-2 px-2 py-0.5 rounded-md">
+                            Registro: {exp.registeredAt}
+                          </span>
+                        )}
                         {exp.category !== "Otros" && (
                           <span className={`text-micro font-mono font-bold px-2 py-0.5 rounded-full border ${
                             exp.sunatStatus === "ACEPTADO"

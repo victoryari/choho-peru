@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS expenses (
   zone VARCHAR(120) NULL,
   department VARCHAR(100) NULL,
   province VARCHAR(100) NULL,
-  district VARCHAR(100) NULL
+  district VARCHAR(100) NULL,
+  registeredAt VARCHAR(30) NULL
 );
 
 CREATE TABLE IF NOT EXISTS telemetry (
