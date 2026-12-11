@@ -958,9 +958,6 @@ export function AdminPanel({
             <Settings className="w-5 h-5 text-brand-fg" />
             Panel de Administración Web & Configuración
           </h3>
-          <p className="text-xs text-ink-subtle mt-1">
-            Gestión de colaboradores, edición de roles, permisos de sistema, sedes y catálogo comercial.
-          </p>
         </div>
 
         {/* Tab selection buttons */}

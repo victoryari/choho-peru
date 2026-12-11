@@ -162,9 +162,6 @@ export function RealTimeTelemetry(_props: RealTimeTelemetryProps) {
                 <Radio className={`w-5 h-5 ${isLiveGpsActive ? "text-emerald-500 animate-pulse" : "text-brand-fg"}`} />
                 Ubicación GPS en Tiempo Real
               </h3>
-              <p className="text-xs text-ink-subtle mt-1">
-                Activa la transmisión para compartir tu ubicación actual con Administración mientras estás en ruta. Seguirá activa aunque navegues a otros módulos.
-              </p>
             </div>
 
             <button

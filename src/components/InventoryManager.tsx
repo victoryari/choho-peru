@@ -527,9 +527,6 @@ export function InventoryManager({
             <Package className="w-5 h-5 text-brand-fg" />
             Control de Inventario & Gestión de Stock
           </h3>
-          <p className="text-xs text-ink-subtle mt-1">
-            Administra el catálogo de repuestos CHOHO, actualiza existencias en tiempo real y registra nuevos productos.
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">

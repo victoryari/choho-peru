@@ -271,9 +271,6 @@ export function KardexManager({ currentUserBranch = "Sede Lima Centro", currentU
               Kárdex Físico Multisede & Transferencias Internas
             </h2>
           </div>
-          <p className="text-xs text-ink-subtle mt-1">
-            Control de inventario permanente, trazabilidad inmutable de entradas/salidas y traslados entre sedes de CHOHO Perú.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">

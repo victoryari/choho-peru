@@ -582,7 +582,6 @@ export function Layout({ children }: LayoutProps) {
               <span className="text-sm lg:text-base font-extrabold text-ink font-display truncate">
                 {getPageTitle()}
               </span>
-              <span className="text-xs text-ink-subtle font-medium truncate">Miércoles, 27 de Agosto de 2026</span>
             </div>
             {isOfflineMode && (
               <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-warning-soft dark:bg-warning/40 border border-warning/30 dark:border-warning/60 text-warning-fg text-xs font-bold uppercase font-mono shrink-0">

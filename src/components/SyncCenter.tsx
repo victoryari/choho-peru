@@ -71,9 +71,6 @@ export function SyncCenter({
             <Cloud className="w-5 h-5 text-brand-fg" />
             Centro de Sincronización Automática
           </h3>
-          <p className="text-xs text-ink-subtle mt-1">
-            Garantiza una experiencia fluida de datos sincronizando automáticamente cotizaciones e inventarios entre dispositivos móviles de asesores de campo y la base de datos principal.
-          </p>
         </div>
 
         {/* Manual Offline toggle button */}

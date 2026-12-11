@@ -216,9 +216,6 @@ export function AccountsReceivable({ receivables, currentUserName, onRegisterPay
             <DollarSign className="w-5 h-5 text-success-fg" />
             Cuentas por Cobrar & Conciliación Bancaria Antifraude
           </h3>
-          <p className="text-xs text-ink-subtle mt-1">
-            Gestión de créditos, amortizaciones bancarias, validación de vouchers y prevención de doble uso de operaciones.
-          </p>
         </div>
         
         <div className="flex gap-4">

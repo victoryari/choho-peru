@@ -699,9 +699,6 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
             <Receipt className="w-5 h-5 text-brand-fg" />
             Punto de Venta / Facturación SUNAT
           </h3>
-          <p className="text-xs text-ink-subtle mt-1">
-            Emisión oficial de Comprobantes Electrónicos. Carga cotizaciones aprobadas o realiza ventas directas descontando inventario en tiempo real.
-          </p>
         </div>
         
         {/* Quick status counters */}

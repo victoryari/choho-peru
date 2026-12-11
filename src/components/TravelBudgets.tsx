@@ -645,8 +645,6 @@ export function TravelBudgets({
           <h1 className="text-xl sm:text-2xl font-black font-display text-ink">
             Caja Chica & Viáticos
           </h1>
-          <p className="text-xs sm:text-sm text-ink-subtle mt-1">
-          </p>
         </div>
 
         {/* Global Action depending on active tab */}
