@@ -462,7 +462,7 @@ export function SellerDashboard({
       </div>
 
       {/* 4 CORE KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {/* KPI 1: Ventas del Mes vs Mes Anterior */}
         <div className="bg-surface border border-line rounded-2xl p-4 shadow-2xs relative overflow-hidden flex flex-col justify-between">
           <div>
@@ -506,27 +506,6 @@ export function SellerDashboard({
           </div>
         </div>
 
-        {/* KPI 2: Estimador de Comisiones ("Mi Bolsillo") */}
-        <div className="bg-surface border border-line rounded-2xl p-4 shadow-2xs relative overflow-hidden flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between text-ink-subtle text-micro font-extrabold uppercase tracking-wider mb-1">
-              <span>Mi Bolsillo (Comisiones)</span>
-              <Award className="w-4 h-4 text-success-fg" />
-            </div>
-            <div className="text-2xl font-black font-mono text-success-fg mt-0.5">
-              S/ {earnedCommissions.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <span className="text-micro text-ink-muted">Comisiones liberadas por cobranzas</span>
-          </div>
-
-          <div className="mt-3.5 pt-3 border-t border-line flex items-center justify-between text-xs">
-            <span className="text-ink-subtle text-micro">Por Cobrar en Cartera:</span>
-            <span className="font-mono font-bold text-ink text-xs">
-              S/ {pendingCommissions.toFixed(2)}
-            </span>
-          </div>
-        </div>
-
         {/* KPI 3: Tasa de Conversión & Ticket Promedio */}
         <div className="bg-surface border border-line rounded-2xl p-4 shadow-2xs relative overflow-hidden flex flex-col justify-between">
           <div>
@@ -547,33 +526,6 @@ export function SellerDashboard({
             <span className="font-mono font-bold text-ink text-xs">
               S/ {avgTicket.toFixed(2)}
             </span>
-          </div>
-        </div>
-
-        {/* KPI 4: Visitas de Campo GPS (Ruteo) */}
-        <div className="bg-surface border border-line rounded-2xl p-4 shadow-2xs relative overflow-hidden flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between text-ink-subtle text-micro font-extrabold uppercase tracking-wider mb-1">
-              <span>Check-ins GPS en Ruta</span>
-              <Compass className="w-4 h-4 text-brand-fg" />
-            </div>
-            <div className="text-2xl font-black font-mono text-ink mt-0.5">
-              {currentMonthVisits.length} <span className="text-xs font-normal text-ink-subtle font-sans">visitas</span>
-            </div>
-            <span className="text-micro text-ink-muted">Registros geolocalizados en el mes</span>
-          </div>
-
-          <div className="mt-3.5 pt-3 border-t border-line">
-            <div className="flex justify-between text-micro font-bold mb-1">
-              <span className="text-ink-subtle">Meta mensual: {visitTargetMonthly} visitas</span>
-              <span className="font-mono text-brand-fg">{visitProgress.toFixed(0)}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-brand transition-all duration-500 rounded-full"
-                style={{ width: `${visitProgress}%` }}
-              />
-            </div>
           </div>
         </div>
       </div>
