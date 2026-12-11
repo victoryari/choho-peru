@@ -19,6 +19,8 @@ interface ExpensesManagerProps {
   travelBudgets?: import('../types').TravelBudget[];
 }
 
+const SHOW_XML_AUTOFILL = false;
+
 const getTodayLocalDate = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -439,8 +441,8 @@ export function ExpensesManager({
             Registrar Comprobante de Viático
           </h4>
 
-          {/* Quick XML Upload Zone (Oculto para Otros Gastos sin comprobante) */}
-          {category !== "Otros" && (
+          {/* Quick XML Upload Zone (Oculto temporalmente por solicitud del usuario) */}
+          {SHOW_XML_AUTOFILL && category !== "Otros" && (
           <div
             onDragOver={(e) => {
               e.preventDefault();
