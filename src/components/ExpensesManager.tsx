@@ -262,13 +262,15 @@ export function ExpensesManager({
       return;
     }
 
-    // Validate against the selected independent budget
-    if (myAssignedBudgets.length > 0 && selectedBudget) {
-      if (Number(amount) > selectedBudget.balance) {
-        alert(`Presupuesto excedido para este viático (${selectedBudget.notes || selectedBudget.id}). Su saldo disponible es S/${selectedBudget.balance.toFixed(2)}.`);
-        return;
-      }
-    }
+    const isOverBudget = Boolean(
+      myAssignedBudgets.length > 0 &&
+      selectedBudget &&
+      Number(amount) > selectedBudget.balance
+    );
+    const excessAmount = isOverBudget && selectedBudget
+      ? Number(amount) - selectedBudget.balance
+      : 0;
+    const prevBalance = selectedBudget ? selectedBudget.balance : 0;
 
     setIsSubmitting(true);
 
@@ -312,8 +314,12 @@ export function ExpensesManager({
     setSunatValidationResult(null);
     setIsSubmitting(false);
 
-    setFormSuccess("¡Sustento de viático registrado y enviado a aprobación!");
-    setTimeout(() => setFormSuccess(""), 3500);
+    setFormSuccess(
+      isOverBudget
+        ? `¡Sustento registrado! Aviso: excediste el monto total del viático asignado en S/ ${excessAmount.toFixed(2)} (saldo previo: S/ ${prevBalance.toFixed(2)}).`
+        : "¡Sustento de viático registrado y enviado a aprobación!"
+    );
+    setTimeout(() => setFormSuccess(""), 5500);
   };
 
   const safeExpenses = Array.isArray(expensesList) ? expensesList : [];
@@ -844,6 +850,17 @@ export function ExpensesManager({
               </>
             )}
 
+            {selectedBudget && Number(amount) > 0 && Number(amount) > selectedBudget.balance && (
+              <div className="p-3 bg-warning-soft/40 border border-warning/40 text-warning-fg rounded-xl text-xs font-medium flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Aviso: Este registro excede el saldo disponible de tu viático asignado en{" "}
+                  <strong className="font-mono">S/ {(Number(amount) - selectedBudget.balance).toFixed(2)}</strong>.{" "}
+                  Puedes registrar el sustento igualmente y quedará sujeto a revisión/reembolso.
+                </span>
+              </div>
+            )}
+
             {formSuccess && (
               <div className="p-3 bg-success-soft border border-success/30 text-success-fg rounded-xl text-xs text-center font-bold">
                 {formSuccess}
@@ -972,6 +989,16 @@ export function ExpensesManager({
                       />
                     </div>
                   </div>
+                  {myBalance < 0 && (
+                    <div className="p-2.5 bg-warning-soft/35 border border-warning/30 text-warning-fg rounded-xl text-xs font-medium flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                      <span>
+                        Has excedido el monto total asignado en{" "}
+                        <strong className="font-mono">S/ {Math.abs(myBalance).toFixed(2)}</strong>{" "}
+                        (Asignado: S/ {myTotalAssigned.toFixed(2)}).
+                      </span>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="flex items-center gap-3 text-xs text-ink-muted">
