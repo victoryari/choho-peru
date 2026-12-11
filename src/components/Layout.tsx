@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ShoppingBag,
@@ -45,12 +45,20 @@ export function Layout({ children }: LayoutProps) {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const device = useDeviceType();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 1100) return true;
     try {
       const saved = localStorage.getItem("choho_sidebar_collapsed");
       if (saved !== null) return saved === "true";
     } catch {}
-    return typeof window !== "undefined" && window.innerWidth < 1200;
+    return false;
   });
+
+  // Ajustar automáticamente el sidebar al cambiar entre tablet y escritorio
+  useEffect(() => {
+    if (device.isTablet) {
+      setIsSidebarCollapsed(true);
+    }
+  }, [device.isTablet]);
 
   const toggleSidebar = () => {
     setIsSidebarCollapsed((prev) => {
@@ -132,7 +140,7 @@ export function Layout({ children }: LayoutProps) {
   if (!currentUser) return <>{children}</>;
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row h-screen overflow-hidden">
+    <div className="flex-1 flex flex-col md:flex-row h-[100dvh] overflow-hidden">
       {/* Sidebar Left Navigation (Desktop Only) */}
       <aside
         className={`hidden md:flex flex-col h-full bg-surface-2/70 dark:bg-surface border-r border-line p-3 shrink-0 shadow-xs transition-all duration-200 select-none ${
@@ -554,33 +562,35 @@ export function Layout({ children }: LayoutProps) {
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col h-full overflow-hidden bg-canvas">
-        <header className="h-16 bg-surface/90 dark:bg-surface/85 border-b border-line px-4 md:px-6 flex items-center justify-between shrink-0 backdrop-blur-md z-40 relative">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 md:hidden">
+      <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-canvas">
+        <header className="h-14 sm:h-16 bg-surface/90 dark:bg-surface/85 border-b border-line px-2.5 sm:px-4 md:px-6 flex items-center justify-between gap-2 shrink-0 backdrop-blur-md z-40 relative">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 md:hidden min-w-0">
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(true)}
                 aria-label="Abrir menú de navegación"
-                className="p-2 rounded-xl border border-line bg-surface-2 text-ink hover:text-brand-fg cursor-pointer"
+                className="p-2 rounded-xl border border-line bg-surface-2 text-ink hover:text-brand-fg cursor-pointer shrink-0"
               >
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
-              <ChohoLogo size="sm" showTagline={false} />
+              <div className="shrink-0">
+                <ChohoLogo size="sm" showTagline={false} />
+              </div>
             </div>
-            <div className="hidden md:flex flex-col text-left">
-              <span className="text-base font-extrabold text-ink font-display">
+            <div className="hidden md:flex flex-col text-left min-w-0">
+              <span className="text-sm lg:text-base font-extrabold text-ink font-display truncate">
                 {getPageTitle()}
               </span>
-              <span className="text-xs text-ink-subtle font-medium">Miércoles, 27 de Agosto de 2026</span>
+              <span className="text-xs text-ink-subtle font-medium truncate">Miércoles, 27 de Agosto de 2026</span>
             </div>
             {isOfflineMode && (
-              <span className="px-2.5 py-0.5 rounded-full bg-warning-soft dark:bg-warning/40 border border-warning/30 dark:border-warning/60 text-warning-fg text-xs font-bold uppercase font-mono">
+              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-warning-soft dark:bg-warning/40 border border-warning/30 dark:border-warning/60 text-warning-fg text-xs font-bold uppercase font-mono shrink-0">
                 MODO_OFFLINE
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 md:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
             {(userPermissions.telemetry || isLiveGpsActive) && (
               <button
                 type="button"
@@ -672,41 +682,53 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-5 lg:p-6 space-y-5 pb-28 md:pb-6">
+        <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-5 lg:p-6 space-y-4 sm:space-y-5 pb-28 md:pb-6">
           {children}
         </div>
       </main>
 
       {/* Mobile Nav Dock */}
-      <div className="mobile-bottom-dock md:hidden fixed bottom-0 inset-x-0 z-40 px-2 py-1.5 flex items-center justify-around border-t border-line-strong/80 bg-canvas">
+      <div className="mobile-bottom-dock md:hidden fixed bottom-0 inset-x-0 z-40 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around border-t border-line-strong/80 bg-canvas">
         {userPermissions.catalog && (
           <Link to="/catalog" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/catalog") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
             <ShoppingBag className="w-5 h-5" />
-            <span className="text-xs mt-0.5 font-sans font-medium">Catálogo</span>
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Catálogo</span>
           </Link>
         )}
         {userPermissions.quotes && (
           <Link to="/cart" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/cart") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
             <FileText className="w-5 h-5" />
-            <span className="text-xs mt-0.5 font-sans font-medium">Cotizar</span>
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Cotizar</span>
+          </Link>
+        )}
+        {userPermissions.expenses && (
+          <Link to="/expenses" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/expenses") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
+            <Receipt className="w-5 h-5" />
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Viáticos</span>
+          </Link>
+        )}
+        {userPermissions.travelBudgets && (
+          <Link to="/travel-budgets" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/travel-budgets") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
+            <Wallet className="w-5 h-5" />
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Caja</span>
           </Link>
         )}
         {(userPermissions as any).billing && (
           <Link to="/billing" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/billing") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
             <Receipt className="w-5 h-5" />
-            <span className="text-xs mt-0.5 font-sans font-medium">Facturas</span>
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Facturas</span>
           </Link>
         )}
         {userPermissions.inventory && (
           <Link to="/inventory" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/inventory") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
             <Package className="w-5 h-5" />
-            <span className="text-xs mt-0.5 font-sans font-medium">Inventario</span>
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Inventario</span>
           </Link>
         )}
         {userPermissions.telemetry && (
           <Link to="/telemetry" className={`flex flex-col items-center justify-center p-1 rounded-xl transition-all relative cursor-pointer ${isActive("/telemetry") ? "text-brand-fg font-bold scale-105" : "text-ink-subtle hover:text-ink"}`}>
             <MapPin className="w-5 h-5" />
-            <span className="text-xs mt-0.5 font-sans font-medium">Visitas</span>
+            <span className="text-[11px] mt-0.5 font-sans font-medium">Visitas</span>
           </Link>
         )}
       </div>
@@ -737,9 +759,14 @@ export function Layout({ children }: LayoutProps) {
                     </Link>
                   )}
                   {userPermissions.quotes && (
-                    <Link to="/quotes" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
-                      <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Cotizaciones</span>
-                    </Link>
+                    <>
+                      <Link to="/cart" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                        <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Crear Presupuesto</span>
+                      </Link>
+                      <Link to="/quotes" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                        <FileText className="w-5 h-5" /> <span className="text-sm font-semibold">Mis Cotizaciones</span>
+                      </Link>
+                    </>
                   )}
                   {userPermissions.billing && (
                     <Link to="/billing" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center justify-between px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
@@ -751,9 +778,24 @@ export function Layout({ children }: LayoutProps) {
                       )}
                     </Link>
                   )}
+                  {userPermissions.kardex && (
+                    <Link to="/kardex" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                      <Boxes className="w-5 h-5" /> <span className="text-sm font-semibold">Kárdex & Sedes</span>
+                    </Link>
+                  )}
                   {userPermissions.inventory && (
                     <Link to="/inventory" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
                       <Boxes className="w-5 h-5" /> <span className="text-sm font-semibold">Inventario</span>
+                    </Link>
+                  )}
+                  {userPermissions.picking && (
+                    <Link to="/picking" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                      <Package className="w-5 h-5" /> <span className="text-sm font-semibold">Picking & Empaque</span>
+                    </Link>
+                  )}
+                  {userPermissions.shippingGuides && (
+                    <Link to="/shipping-guides" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                      <Truck className="w-5 h-5" /> <span className="text-sm font-semibold">Guías de Remisión</span>
                     </Link>
                   )}
                   {userPermissions.telemetry && (

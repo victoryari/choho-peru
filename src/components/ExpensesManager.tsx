@@ -1018,16 +1018,16 @@ export function ExpensesManager({
                 Historial Comprobantes Sustentados ({filteredExpenses.length})
               </h4>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                 {/* Search */}
-                <div className="relative">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle" />
                   <input
                     type="text"
                     placeholder="Buscar RUC, emisor, zona, distrito..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="bg-surface-2 border-none rounded-xl pl-8 pr-3 py-1.5 text-xs focus-visible:outline-none"
+                    className="w-full sm:w-52 bg-surface-2 border-none rounded-xl pl-8 pr-3 py-2 sm:py-1.5 text-xs focus-visible:outline-none"
                   />
                 </div>
 
@@ -1035,7 +1035,7 @@ export function ExpensesManager({
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="bg-surface-2 border-none rounded-xl px-2.5 py-1.5 text-xs font-semibold focus-visible:outline-none cursor-pointer"
+                  className="w-full sm:w-auto bg-surface-2 border-none rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-semibold focus-visible:outline-none cursor-pointer"
                 >
                   <option value="all">Todos los Estados</option>
                   <option value="Pendiente">Pendiente</option>

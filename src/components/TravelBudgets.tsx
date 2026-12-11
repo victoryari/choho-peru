@@ -634,7 +634,7 @@ export function TravelBudgets({
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="p-4 sm:p-6 md:p-8 space-y-6 text-left"
+      className="space-y-4 sm:space-y-6 text-left"
     >
       {/* Module Title Header */}
       <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -646,7 +646,6 @@ export function TravelBudgets({
             Caja Chica & Viáticos
           </h1>
           <p className="text-xs sm:text-sm text-ink-subtle mt-1">
-            Rendición electrónica de gastos de caja chica con lectura XML UBL 2.1, validación SUNAT y asignación de fondos comerciales.
           </p>
         </div>
 
@@ -697,17 +696,17 @@ export function TravelBudgets({
       )}
 
       {/* Tabs Selector: Rendición de Caja Chica vs Asignación de Viáticos */}
-      <div className="flex border-b border-line gap-2">
+      <div className="flex border-b border-line gap-1.5 sm:gap-2 overflow-x-auto pb-px">
         <button
           type="button"
           onClick={() => setActiveTab('petty-cash')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === 'petty-cash'
               ? 'border-brand text-brand-fg bg-surface rounded-t-2xl'
               : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-2/50 rounded-t-xl'
           }`}
         >
-          <Receipt className="w-4 h-4" />
+          <Receipt className="w-4 h-4 shrink-0" />
           <span>Rendición de Caja Chica</span>
           <span className="text-micro font-mono bg-brand-soft px-2 py-0.5 rounded-full text-brand-fg">
             {pettyExpenses.length} comprobantes
@@ -717,13 +716,13 @@ export function TravelBudgets({
         <button
           type="button"
           onClick={() => setActiveTab('travel-budgets')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === 'travel-budgets'
               ? 'border-brand text-brand-fg bg-surface rounded-t-2xl'
               : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-2/50 rounded-t-xl'
           }`}
         >
-          <Users className="w-4 h-4" />
+          <Users className="w-4 h-4 shrink-0" />
           <span>Asignación de Viáticos a Vendedores</span>
           <span className="text-micro font-mono bg-surface-2 px-2 py-0.5 rounded-full text-ink-muted">
             {computedBudgets.length}
@@ -733,13 +732,13 @@ export function TravelBudgets({
         <button
           type="button"
           onClick={() => setActiveTab('seller-expenses')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === 'seller-expenses'
               ? 'border-brand text-brand-fg bg-surface rounded-t-2xl'
               : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-2/50 rounded-t-xl'
           }`}
         >
-          <ShieldCheck className="w-4 h-4" />
+          <ShieldCheck className="w-4 h-4 shrink-0" />
           <span>Sustentos de Vendedores</span>
           <span className={`text-micro font-mono px-2 py-0.5 rounded-full ${
             expenses.filter(e => e.approvalStatus === 'Pendiente').length > 0
@@ -1038,8 +1037,8 @@ export function TravelBudgets({
             </div>
           </div>
 
-          <div className="bg-surface border border-line shadow-xs rounded-3xl overflow-hidden p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-surface border border-line shadow-xs rounded-3xl overflow-hidden p-4 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <h3 className="font-bold text-sm text-ink flex items-center gap-2">
                 <Users className="w-4 h-4 text-brand-fg" />
                 Cuadro de Presupuestos Asignados por Asesor

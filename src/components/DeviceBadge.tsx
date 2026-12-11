@@ -51,10 +51,10 @@ export function DeviceBadge() {
         onClick={() => setIsOpen(!isOpen)}
         aria-label={`Dispositivo detectado: ${device.label}`}
         title="Clic para ver detalles de adaptación de pantalla"
-        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${getBadgeStyle()}`}
+        className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${getBadgeStyle()}`}
       >
         {getDeviceIcon()}
-        <span className="font-bold tracking-tight">{device.label}</span>
+        <span className="hidden sm:inline font-bold tracking-tight">{device.label}</span>
         <span className="hidden xl:inline text-micro opacity-70 font-mono">
           ({device.width}px)
         </span>
