@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useAppStore } from "../store/useAppStore";
 
 interface ChohoLogoProps {
@@ -19,6 +19,13 @@ export const ChohoLogo: React.FC<ChohoLogoProps> = ({
   const customLogo = companySettings?.logoUrl;
   const tradeName = companySettings?.tradeName || "CHOHO";
   const slogan = companySettings?.slogan || "MEJOR QUE EL ORIGINAL";
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [customLogo]);
+
+  const showCustomImage = Boolean(customLogo && !imgError);
 
   const iconSizes = {
     sm: "w-7 h-7",
@@ -44,10 +51,11 @@ export const ChohoLogo: React.FC<ChohoLogoProps> = ({
   if (iconOnly) {
     return (
       <div className={`shrink-0 ${iconSizes[size]} flex items-center justify-center select-none ${className}`}>
-        {customLogo ? (
+        {showCustomImage ? (
           <img
             src={customLogo}
             alt={tradeName}
+            onError={() => setImgError(true)}
             className="w-full h-full object-contain rounded-md drop-shadow-xs"
           />
         ) : (
@@ -68,10 +76,11 @@ export const ChohoLogo: React.FC<ChohoLogoProps> = ({
     <div className={`flex items-center gap-3 select-none ${className}`}>
       {/* Custom Logo Image or Authentic CHOHO Hexagonal Emblem SVG */}
       <div className={`shrink-0 ${iconSizes[size]} flex items-center justify-center`}>
-        {customLogo ? (
+        {showCustomImage ? (
           <img
             src={customLogo}
             alt={tradeName}
+            onError={() => setImgError(true)}
             className="w-full h-full object-contain rounded-md drop-shadow-xs"
           />
         ) : (
