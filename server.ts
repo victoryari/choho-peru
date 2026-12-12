@@ -2189,9 +2189,9 @@ app.post("/api/travel-budgets", async (req, res) => {
         const lastNum = parseInt(parts[parts.length - 1], 10);
         if (!isNaN(lastNum) && lastNum >= 1) nextSeq = lastNum + 1;
       }
-      generatedId = `GV-${year}-${String(nextSeq).padStart(4, "0")}`;
+      generatedId = `GV-${year}-${String(nextSeq).padStart(8, "0")}`;
     } catch {
-      generatedId = `GV-${year}-${String(Date.now()).slice(-4)}`;
+      generatedId = `GV-${year}-${String(Date.now()).slice(-8).padStart(8, "0")}`;
     }
   }
 
