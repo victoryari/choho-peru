@@ -485,6 +485,7 @@ export default function App() {
   };
 
   const handleAddExpense = async (expense: Omit<TravelExpense, "id">) => {
+    const prevExpenses = expenses;
     const newExpense: TravelExpense = { ...expense, id: `EXP-${Date.now()}` };
     setExpenses([newExpense, ...expenses]);
     try {
@@ -493,16 +494,21 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newExpense)
       });
-      if (res.ok) {
-        const created = await res.json();
-        setExpenses([created, ...expenses.filter((e) => e.id !== newExpense.id)]);
+      if (!res.ok) {
+        setExpenses(prevExpenses);
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || `Error HTTP ${res.status} al registrar comprobante.`);
       }
+      const created = await res.json();
+      setExpenses([created, ...prevExpenses]);
     } catch (e) {
+      setExpenses(prevExpenses);
       console.warn("Error guardando gasto en /api/expenses:", e);
+      throw e;
     }
   };
 
-  const handleUpdateExpenseStatus = async (id: string, approvalStatus: "Pendiente" | "Aprobado" | "Observado") => {
+  const handleUpdateExpenseStatus = async (id: string, approvalStatus: "Pendiente" | "Aprobado" | "Observado" | "Rechazado") => {
     setExpenses(expenses.map(e => e.id === id ? { ...e, approvalStatus } : e));
     try {
       await fetch(`/api/expenses/${id}`, {

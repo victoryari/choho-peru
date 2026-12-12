@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { Receipt, Plus, ShieldCheck, ShieldAlert, CheckCircle2, Clock, Image as ImageIcon, Search, Download, Eye, FileText, Check, X, RefreshCw, Filter, DollarSign, Sparkles, UploadCloud, Wallet, Calendar, MapPin } from "lucide-react";
+import { Receipt, Plus, ShieldCheck, ShieldAlert, CheckCircle2, Clock, Image as ImageIcon, Search, Download, Eye, FileText, Check, X, RefreshCw, Filter, DollarSign, Sparkles, UploadCloud, Wallet, Calendar, MapPin, Camera } from "lucide-react";
 import { TravelExpense } from "../types";
 import { parseSunatInvoiceXml } from "../utils/sunatXmlParser";
+import { compressAndResizeImage } from "../utils/imageOptimizer";
 import {
   PERU_DEPARTMENTS,
   getProvincesByDepartment,
@@ -12,7 +13,7 @@ import {
 interface ExpensesManagerProps {
   expensesList: TravelExpense[];
   onAddExpense: (expense: Omit<TravelExpense, "id">) => Promise<void>;
-  onUpdateExpenseStatus: (id: string, approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado') => Promise<void>;
+  onUpdateExpenseStatus: (id: string, approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado' | 'Rechazado') => Promise<void>;
   currentUserName: string;
   currentUserRole?: string;
   currentUserEmail?: string;
@@ -148,15 +149,21 @@ export function ExpensesManager({
     }
   };
 
-  // Handle Receipt photo selection
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle Receipt photo selection or direct mobile camera capture (with compression)
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
+    if (!file) return;
+    try {
+      const compressed = await compressAndResizeImage(file, 1280, 0.78);
+      setReceiptImage(compressed);
+    } catch {
       const reader = new FileReader();
       reader.onloadend = () => {
         setReceiptImage(reader.result as string);
       };
       reader.readAsDataURL(file);
+    } finally {
+      e.target.value = "";
     }
   };
 
@@ -253,13 +260,31 @@ export function ExpensesManager({
     e.preventDefault();
     const isOtros = category === "Otros";
     if ((!isOtros && !rucIssuer.trim()) || !amount || Number(amount) <= 0) return;
-    if (!zone.trim() || !department || !province || !district) {
-      alert("Por favor complete la ubicación del gasto: Zona, Departamento, Provincia y Distrito.");
+    if (!department || !province || !district) {
+      alert("Por favor complete la ubicación del gasto: Departamento, Provincia y Distrito.");
       return;
     }
     if (isOtros && !notes.trim()) {
       alert("Por favor ingrese el detalle del gasto (ej. Pasajes, movilidad local).");
       return;
+    }
+
+    // Validar duplicidad por mismo emisor (RUC + Serie + Número normalizado)
+    if (!isOtros) {
+      const cleanRuc = rucIssuer.trim();
+      const cleanSeries = (series.trim() || "F001").toUpperCase();
+      const cleanNum = (number.trim() || "0001").replace(/^0+/, "") || "0";
+      const dup = (expensesList || []).find((ex) => {
+        if (!ex || ex.approvalStatus === "Observado" || ex.approvalStatus === "Rechazado") return false;
+        const exRuc = (ex.rucIssuer || "").trim();
+        const exSeries = (ex.series || "").trim().toUpperCase();
+        const exNum = (ex.number || "").trim().replace(/^0+/, "") || "0";
+        return exRuc === cleanRuc && exSeries === cleanSeries && exNum === cleanNum;
+      });
+      if (dup) {
+        alert(`Comprobante duplicado: el RUC ${cleanRuc} con ${dup.series}-${dup.number} ya fue registrado (${dup.id}) por ${dup.advisor}.`);
+        return;
+      }
     }
 
     const isOverBudget = Boolean(
@@ -295,7 +320,13 @@ export function ExpensesManager({
       district
     };
 
-    await onAddExpense(payload);
+    try {
+      await onAddExpense(payload);
+    } catch (err: any) {
+      setIsSubmitting(false);
+      alert(err?.message || "No se pudo registrar el comprobante.");
+      return;
+    }
 
     // Reset Form
     setIssueDate(getTodayLocalDate());
@@ -347,7 +378,7 @@ export function ExpensesManager({
   const myAssignedBudgets = rawMyBudgets.map((b) => {
     const isSingle = rawMyBudgets.length === 1;
     const budgetExpenses = visibleExpenses.filter((e) => {
-      if (e.approvalStatus === "Observado") return false;
+      if (e.approvalStatus === "Observado" || e.approvalStatus === "Rechazado") return false;
       if (e.budgetId) return e.budgetId === b.id;
       return isSingle;
     });
@@ -569,14 +600,13 @@ export function ExpensesManager({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1 min-w-0">
-                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Zona</label>
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block truncate">Zona (Opcional)</label>
                   <input
                     type="text"
                     placeholder="Ej. Zona Norte / Selva Central"
                     value={zone}
                     onChange={(e) => setZone(e.target.value)}
                     className="w-full bg-surface border border-line/70 focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none min-h-[38px]"
-                    required
                   />
                 </div>
 
@@ -805,14 +835,28 @@ export function ExpensesManager({
               </div>
             )}
 
-            {/* Receipt Photo Upload */}
-            <div className="space-y-1">
+            {/* Receipt Photo Upload (Cámara directa + Galería) */}
+            <div className="space-y-1.5">
               <label className="text-xs text-ink-muted font-semibold uppercase block">Foto o Imagen del Comprobante</label>
-              <div className="flex items-center gap-2.5">
-                <label className="flex-1 bg-surface-2 dark:bg-surface-2/60 border border-dashed border-line-strong dark:border-line hover:border-brand rounded-xl px-3 py-2 text-center cursor-pointer transition-all flex items-center justify-center gap-2">
+              <div className="flex items-center gap-2">
+                <label className="flex-1 bg-brand/10 hover:bg-brand/15 border border-brand/30 rounded-xl px-3 py-2 text-center cursor-pointer transition-all flex items-center justify-center gap-1.5">
+                  <Camera className="w-4 h-4 text-brand-fg shrink-0" />
+                  <span className="text-xs text-brand-fg font-bold">
+                    {receiptImage ? "Tomar otra foto" : "Tomar Foto"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                <label className="flex-1 bg-surface-2 dark:bg-surface-2/60 border border-dashed border-line-strong dark:border-line hover:border-brand rounded-xl px-3 py-2 text-center cursor-pointer transition-all flex items-center justify-center gap-1.5">
                   <ImageIcon className="w-4 h-4 text-ink-subtle shrink-0" />
                   <span className="text-xs text-ink-muted font-semibold">
-                    {receiptImage ? "✓ Imagen Cargada (Cambiar)" : "Subir Foto / Escaneo"}
+                    {receiptImage ? "Cambiar archivo" : "Subir Imagen"}
                   </span>
                   <input
                     type="file"
@@ -821,8 +865,9 @@ export function ExpensesManager({
                     className="hidden"
                   />
                 </label>
+
                 {receiptImage && (
-                  <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-line shrink-0 group">
+                  <div className="relative w-12 h-10 rounded-xl overflow-hidden border border-line shrink-0 group">
                     <img src={receiptImage} alt="Comprobante" className="w-full h-full object-cover" />
                     <button
                       type="button"
@@ -886,11 +931,16 @@ export function ExpensesManager({
               {myAssignedBudgets.length > 0 ? (
                 <>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-line">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <Wallet className="w-4 h-4 text-brand-fg shrink-0" />
                       <h4 className="font-extrabold text-sm text-ink font-display truncate">
                         {myAssignedBudgets.length > 1 ? `Mis Viáticos Asignados (${myAssignedBudgets.length})` : "Mi Presupuesto de Viáticos Asignado"}
                       </h4>
+                      {activeBudgetWithDeadline?.id && (
+                        <span className="px-2 py-0.5 rounded-lg bg-brand/10 border border-brand/25 text-brand-fg text-[11px] font-mono font-extrabold shrink-0">
+                          {activeBudgetWithDeadline.id}
+                        </span>
+                      )}
                       {activeBudgetWithDeadline?.notes && (
                         <span className="text-xs text-ink-subtle font-medium truncate">
                           • {activeBudgetWithDeadline.notes}
@@ -936,7 +986,7 @@ export function ExpensesManager({
                                 : "bg-surface-2/70 text-ink-muted hover:text-ink border-line"
                             }`}
                           >
-                            <span>#{idx + 1} {b.notes || b.id}</span>
+                            <span>#{idx + 1} {b.id} {b.notes ? `· ${b.notes}` : ""}</span>
                             <span className={`font-mono text-[11px] px-1.5 py-0.2 rounded-md ${isSelected ? "bg-white/20 text-white" : "bg-surface text-brand-fg"}`}>
                               S/ {b.balance.toFixed(2)} / {b.assigned.toFixed(2)}
                             </span>
@@ -1041,6 +1091,7 @@ export function ExpensesManager({
                   <option value="Pendiente">Pendiente</option>
                   <option value="Aprobado">Aprobado</option>
                   <option value="Observado">Observado</option>
+                  <option value="Rechazado">Rechazado</option>
                 </select>
               </div>
             </div>
@@ -1127,8 +1178,8 @@ export function ExpensesManager({
                         <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
                           exp.approvalStatus === "Aprobado"
                             ? "bg-success-soft/30 text-success-fg dark:bg-success/60 border border-success/30"
-                            : exp.approvalStatus === "Observado"
- ? "bg-danger-soft/40 text-danger-fg dark:bg-danger-soft border border-danger/30"
+                            : exp.approvalStatus === "Observado" || exp.approvalStatus === "Rechazado"
+                            ? "bg-danger-soft/40 text-danger-fg dark:bg-danger-soft border border-danger/30"
                             : "bg-warning-soft/40 text-warning-fg dark:bg-warning/60 border border-warning/30"
                         }`}>
                           {exp.approvalStatus}

@@ -2048,6 +2048,31 @@ app.post("/api/expenses", async (req, res) => {
     approvalStatus: req.body.approvalStatus || "Pendiente"
   };
 
+  // Validar duplicidad de comprobante por mismo emisor (RUC + Serie + Número normalizado)
+  if (newExpense.category !== "Otros" && newExpense.rucIssuer && newExpense.rucIssuer !== "00000000000") {
+    const cleanRuc = String(newExpense.rucIssuer).trim();
+    const cleanSeries = String(newExpense.series || "").trim().toUpperCase();
+    const cleanNum = String(newExpense.number || "").trim().replace(/^0+/, "") || "0";
+
+    try {
+      const [dupRows]: any = await pool.query(
+        "SELECT id, advisor, series, number, approvalStatus FROM expenses WHERE rucIssuer = ? AND UPPER(series) = ? AND COALESCE(approvalStatus, 'Pendiente') NOT IN ('Observado', 'Rechazado')",
+        [cleanRuc, cleanSeries]
+      );
+      const duplicate = (dupRows || []).find((row: any) => {
+        const rowNum = String(row.number || "").trim().replace(/^0+/, "") || "0";
+        return rowNum === cleanNum;
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          error: `Comprobante duplicado: el RUC ${cleanRuc} con ${duplicate.series}-${duplicate.number} ya fue registrado (${duplicate.id}) por ${duplicate.advisor}.`
+        });
+      }
+    } catch (dupErr: any) {
+      console.warn("[EXPENSES] Error verificando duplicidad en MySQL:", dupErr?.message);
+    }
+  }
+
   try {
     await pool.query(
       "INSERT INTO expenses (id, advisor, date, registeredAt, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2149,8 +2174,29 @@ app.get("/api/travel-budgets", async (req, res) => {
 
 app.post("/api/travel-budgets", async (req, res) => {
   const b = req.body;
+  const year = new Date().getFullYear();
+  let generatedId = b.id && String(b.id).startsWith("GV-") ? String(b.id) : "";
+
+  if (!generatedId) {
+    try {
+      const [lastRows]: any = await pool.query(
+        "SELECT id FROM travel_budgets WHERE id LIKE ? ORDER BY id DESC LIMIT 1",
+        [`GV-${year}-%`]
+      );
+      let nextSeq = 1;
+      if (Array.isArray(lastRows) && lastRows[0]?.id) {
+        const parts = String(lastRows[0].id).split("-");
+        const lastNum = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(lastNum) && lastNum >= 1) nextSeq = lastNum + 1;
+      }
+      generatedId = `GV-${year}-${String(nextSeq).padStart(4, "0")}`;
+    } catch {
+      generatedId = `GV-${year}-${String(Date.now()).slice(-4)}`;
+    }
+  }
+
   const newBudget = {
-    id: b.id || `TB-${Date.now().toString().slice(-6)}`,
+    id: generatedId,
     seller: b.seller || "",
     sellerEmail: b.sellerEmail || "",
     assigned: Number(b.assigned) || 0,

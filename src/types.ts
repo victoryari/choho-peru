@@ -172,7 +172,7 @@ export interface TravelExpense {
   amount: number;
   receiptImage?: string;
   sunatStatus: 'ACEPTADO' | 'RECHAZADO' | 'PENDIENTE';
-  approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado';
+  approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado' | 'Rechazado';
   notes?: string;
   budgetId?: string;
   zone?: string;
@@ -233,7 +233,7 @@ export interface PettyCashExpense {
   sunatStatus: 'ACEPTADO' | 'RECHAZADO' | 'PENDIENTE';
   sunatCondition?: 'HABIDO' | 'NO HABIDO';
   sunatState?: 'ACTIVO' | 'BAJA' | 'SUSPENDIDO';
-  approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado';
+  approvalStatus: 'Pendiente' | 'Aprobado' | 'Observado' | 'Rechazado';
   notes?: string;
   createdAt?: string;
 }
