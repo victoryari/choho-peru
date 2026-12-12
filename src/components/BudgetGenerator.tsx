@@ -331,8 +331,13 @@ export function BudgetGenerator({
                 type="text"
                 placeholder="Buscar por SKU, Nombre o Modelo (ej. 428H, Corona, Piñón, Pulsar)..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsSearchFocused(true);
+                }}
                 onFocus={() => setIsSearchFocused(true)}
+                onClick={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
                 className="w-full bg-surface-2 hover:bg-surface-3 focus:bg-surface border border-line focus:border-brand rounded-xl pl-10 pr-24 py-2.5 text-xs text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20 transition-all font-medium"
               />
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
