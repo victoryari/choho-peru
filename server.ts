@@ -2600,8 +2600,56 @@ app.delete("/api/travel-budgets/:id", async (req, res) => {
 });
 
 // SUNAT Document Validation Service & Duplicate Prevention
+// Caché en memoria para token OAuth2 de API SUNAT (Validez de Comprobantes)
+let sunatApiTokenCache: { token: string; expiresAt: number } | null = null;
+
+async function getSunatApiToken(clientId: string, clientSecret: string): Promise<{ token?: string; error?: string }> {
+  if (sunatApiTokenCache && Date.now() < sunatApiTokenCache.expiresAt - 60000) {
+    return { token: sunatApiTokenCache.token };
+  }
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    scope: "https://api.sunat.gob.pe/v1/contribuyente/contribuyentes",
+    client_id: clientId,
+    client_secret: clientSecret
+  });
+  const res = await fetch(`https://api-seguridad.sunat.gob.pe/v1/clientesextranet/${encodeURIComponent(clientId)}/oauth2/token/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    signal: AbortSignal.timeout(6000)
+  });
+  const text = await res.text();
+  let json: any = {};
+  try { json = JSON.parse(text); } catch {}
+  if (!res.ok || !json?.access_token) {
+    return { error: json?.error_description || json?.error || `HTTP ${res.status}` };
+  }
+  const expiresInMs = (Number(json.expires_in) || 3600) * 1000;
+  sunatApiTokenCache = { token: json.access_token, expiresAt: Date.now() + expiresInMs };
+  return { token: json.access_token };
+}
+
+function mapDocTypeToSunatCode(docType?: string): string {
+  const d = String(docType || "").toLowerCase();
+  if (d.includes("boleta")) return "03";
+  if (d.includes("nota") && d.includes("cr")) return "07";
+  if (d.includes("nota") && d.includes("d")) return "08";
+  return "01"; // Factura por defecto
+}
+
+function formatDateForSunat(issueDate?: string): string {
+  if (issueDate && /^\d{4}-\d{2}-\d{2}$/.test(issueDate)) {
+    const [y, m, d] = issueDate.split("-");
+    return `${d}/${m}/${y}`;
+  }
+  if (issueDate && /^\d{2}\/\d{2}\/\d{4}$/.test(issueDate)) return issueDate;
+  const now = new Date();
+  return `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+}
+
 app.post("/api/expenses/validate-sunat", async (req, res) => {
-  const { ruc, series, number, amount, docType } = req.body;
+  const { ruc, series, number, amount, docType, issueDate } = req.body;
   const cleanRuc = (ruc || "").trim();
 
   if (!/^(10|15|16|17|20)\d{9}$/.test(cleanRuc)) {
@@ -2672,9 +2720,84 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
   const isBaja = state.toUpperCase().includes("BAJA");
   const isActivo = state.toUpperCase().includes("ACTIVO") && !isBaja;
 
+  // Validación oficial de Comprobante Electrónico en API SUNAT (si hay credenciales configuradas)
+  let cpeChecked = false;
+  let cpeValid: boolean | null = null;
+  let cpeEstadoCp: string | null = null;
+  let cpeMessage = "";
+
+  const sunatClientId = (process.env.SUNAT_CLIENT_ID || "").trim();
+  const sunatClientSecret = (process.env.SUNAT_CLIENT_SECRET || "").trim();
+  const sunatCompanyRuc = (process.env.SUNAT_RUC || "20608542193").trim();
+
+  if (sunatClientId && sunatClientSecret && !isBaja && !isDuplicate) {
+    try {
+      const tokenRes = await getSunatApiToken(sunatClientId, sunatClientSecret);
+      if (tokenRes.token) {
+        const payloadSunat = {
+          numRuc: cleanRuc,
+          codComp: mapDocTypeToSunatCode(docType),
+          numeroSerie: cleanSeriesCheck,
+          numero: String(parseInt(cleanNumberCheck, 10) || cleanNumberCheck),
+          fechaEmision: formatDateForSunat(issueDate),
+          monto: numericAmountCheck.toFixed(2)
+        };
+        const cpeRes = await fetch(
+          `https://api.sunat.gob.pe/v1/contribuyente/contribuyentes/${sunatCompanyRuc}/validarcomprobante`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokenRes.token}`
+            },
+            body: JSON.stringify(payloadSunat),
+            signal: AbortSignal.timeout(7000)
+          }
+        );
+        const cpeJson: any = await cpeRes.json().catch(() => ({}));
+        if (cpeRes.ok && cpeJson?.success && cpeJson?.data) {
+          cpeChecked = true;
+          const estadoCp = String(cpeJson.data.estadoCp ?? "");
+          cpeEstadoCp = estadoCp;
+          if (estadoCp === "1") {
+            cpeValid = true;
+            cpeMessage = `Comprobante ${cleanSeriesCheck}-${cleanNumberCheck} ACEPTADO en SUNAT (verificado vía API oficial).`;
+          } else if (estadoCp === "0") {
+            cpeValid = false;
+            cpeMessage = `Comprobante ${cleanSeriesCheck}-${cleanNumberCheck} NO EXISTE en los registros de SUNAT para la fecha y monto indicados.`;
+          } else if (estadoCp === "2") {
+            cpeValid = false;
+            cpeMessage = `Comprobante ${cleanSeriesCheck}-${cleanNumberCheck} figura ANULADO en SUNAT.`;
+          } else if (estadoCp === "3") {
+            cpeValid = true;
+            cpeMessage = `Comprobante ${cleanSeriesCheck}-${cleanNumberCheck} AUTORIZADO por SUNAT.`;
+          } else {
+            cpeValid = false;
+            cpeMessage = `Comprobante ${cleanSeriesCheck}-${cleanNumberCheck} NO AUTORIZADO en SUNAT (estadoCp=${estadoCp}).`;
+          }
+        } else {
+          console.warn("[SUNAT CPE] Respuesta no exitosa:", cpeRes.status, cpeJson);
+        }
+      } else {
+        console.warn("[SUNAT CPE] No se obtuvo token OAuth2:", tokenRes.error);
+      }
+    } catch (cpeErr: any) {
+      console.warn("[SUNAT CPE] Error consultando validarcomprobante:", cpeErr?.message);
+    }
+  }
+
+  const finalValid = isBaja ? false : cpeChecked ? Boolean(cpeValid && isHabido && isActivo) : (isHabido && isActivo);
+  const finalStatus = isBaja
+    ? "RECHAZADO"
+    : cpeChecked
+    ? (cpeValid && isHabido && isActivo ? "ACEPTADO" : "RECHAZADO")
+    : (isHabido && isActivo ? "ACEPTADO" : "OBSERVADO");
+
   res.json({
-    valid: isHabido && isActivo,
-    sunatStatus: isBaja ? "RECHAZADO" : (isHabido && isActivo) ? "ACEPTADO" : "OBSERVADO",
+    valid: finalValid,
+    sunatStatus: finalStatus,
+    cpeChecked,
+    cpeEstadoCp,
     companyName,
     condition: condition.toUpperCase(),
     state: state.toUpperCase(),
@@ -2685,7 +2808,9 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
       ? `¡Atención! ${duplicateDetails}`
       : isBaja
       ? `RUC ${cleanRuc} en estado ${state.toUpperCase()} (${condition.toUpperCase()}). No se permite registrar comprobantes de un emisor dado de baja.`
-      : `Comprobante ${docType || "Factura"} ${cleanSeries || "F001"}-${cleanNumber || "001"} validado exitosamente en el Portal SUNAT. Emisor RUC ${cleanRuc} en estado ${state.toUpperCase()} y ${condition.toUpperCase()}.`
+      : cpeChecked
+      ? `${cpeMessage} Emisor: ${companyName} (${state.toUpperCase()} / ${condition.toUpperCase()}).`
+      : `Comprobante ${docType || "Factura"} ${cleanSeries || "F001"}-${cleanNumber || "001"} validado en Portal SUNAT (RUC). Emisor RUC ${cleanRuc} en estado ${state.toUpperCase()} y ${condition.toUpperCase()}.`
   });
 });
 

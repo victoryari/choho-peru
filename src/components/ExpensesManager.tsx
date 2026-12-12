@@ -233,7 +233,8 @@ export function ExpensesManager({
           series: series.trim().toUpperCase(),
           number: number.trim(),
           amount: Number(amount),
-          docType
+          docType,
+          issueDate
         })
       });
 
