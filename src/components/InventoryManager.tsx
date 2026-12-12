@@ -2,13 +2,14 @@ import React, { useState } from "react";
 import { 
   Package, Plus, Search, Edit3, Check, X, AlertTriangle, Sparkles, 
   SlidersHorizontal, RefreshCw, Upload, Image as ImageIcon, ShieldCheck,
-  FileSpreadsheet, Download, UploadCloud, FileCheck, AlertCircle, ArrowDownToLine, Info
+  FileSpreadsheet, Download, UploadCloud, FileCheck, AlertCircle, ArrowDownToLine, Info, Network, Trash2
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Product, Categoria } from "../types";
 import { compressAndResizeImage } from "../utils/imageOptimizer";
 import { ProtectedImage } from "./ProtectedImage";
-import { hijosDe, etiquetaClasificacion } from "../utils/categorias";
+import { hijosDe, etiquetaClasificacion, construirArbol } from "../utils/categorias";
+import { useAppStore } from "../store/useAppStore";
 
 interface InventoryManagerProps {
   products: Product[];
@@ -25,6 +26,7 @@ export function InventoryManager({
   onUpdateProduct,
   onRefreshProducts
 }: InventoryManagerProps) {
+  const { setCategorias } = useAppStore();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -73,6 +75,103 @@ export function InventoryManager({
 
   // Batch Excel Import State
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  // Taxonomy (Familias / Sub-familias / Líneas) Modal State
+  const [isTaxonomyModalOpen, setIsTaxonomyModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatParentId, setNewCatParentId] = useState("");
+  const [taxMsg, setTaxMsg] = useState("");
+  const [taxErr, setTaxErr] = useState("");
+  const [isSavingCat, setIsSavingCat] = useState(false);
+
+  const reloadCategorias = async () => {
+    try {
+      const res = await fetch("/api/categorias");
+      const data = await res.json();
+      if (Array.isArray(data)) setCategorias(data);
+    } catch (e) {
+      console.error("Error recargando categorías:", e);
+    }
+  };
+
+  const openTaxonomyModal = (defaultParentId = "") => {
+    setNewCatName("");
+    setNewCatParentId(defaultParentId);
+    setTaxMsg("");
+    setTaxErr("");
+    setIsTaxonomyModalOpen(true);
+  };
+
+  const handleCreateCategoria = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTaxMsg("");
+    setTaxErr("");
+    if (!newCatName.trim()) {
+      setTaxErr("Ingresa un nombre para la familia, sub-familia o línea.");
+      return;
+    }
+    setIsSavingCat(true);
+    try {
+      const res = await fetch("/api/categorias", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: newCatName.trim(), parentId: newCatParentId || null })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTaxErr(data.error || "No se pudo crear el registro.");
+        return;
+      }
+      setNewCatName("");
+      setTaxMsg(`"${data.nombre}" creado correctamente.`);
+      await reloadCategorias();
+    } catch {
+      setTaxErr("Error de conexión con el servidor.");
+    } finally {
+      setIsSavingCat(false);
+    }
+  };
+
+  const handleRenameCategoria = async (cat: Categoria) => {
+    const nextName = window.prompt("Nuevo nombre:", cat.nombre);
+    if (!nextName || !nextName.trim() || nextName.trim() === cat.nombre) return;
+    setTaxMsg("");
+    setTaxErr("");
+    try {
+      const res = await fetch(`/api/categorias/${cat.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: nextName.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTaxErr(data.error || "No se pudo renombrar.");
+        return;
+      }
+      setTaxMsg(`Actualizado a "${nextName.trim()}".`);
+      await reloadCategorias();
+    } catch {
+      setTaxErr("Error de conexión al renombrar.");
+    }
+  };
+
+  const handleDeleteCategoria = async (cat: Categoria) => {
+    if (!window.confirm(`¿Eliminar "${cat.nombre}"? Solo es posible si no tiene sub-categorías ni productos asignados.`)) return;
+    setTaxMsg("");
+    setTaxErr("");
+    try {
+      const res = await fetch(`/api/categorias/${cat.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTaxErr(data.error || "No se pudo eliminar (puede tener productos o hijos asociados).");
+        return;
+      }
+      setTaxMsg(`"${cat.nombre}" eliminado.`);
+      await reloadCategorias();
+    } catch {
+      setTaxErr("Error de conexión al eliminar.");
+    }
+  };
   const [importFile, setImportFile] = useState<File | null>(null);
   const [parsedItems, setParsedItems] = useState<any[]>([]);
   const [stockMode, setStockMode] = useState<"replace" | "add">("replace");
@@ -532,6 +631,16 @@ export function InventoryManager({
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
+            onClick={() => openTaxonomyModal("")}
+            className="bg-surface-2 hover:bg-surface-3 border border-line text-ink font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-xs shrink-0"
+            title="Crear o editar Familias, Sub-familias y Líneas de productos"
+          >
+            <Network className="w-4 h-4 text-brand-fg" />
+            <span>Familias y Líneas</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsImportModalOpen(true)}
             className="bg-surface-2 hover:bg-surface-3 border border-line text-ink font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-xs shrink-0"
             title="Importar catálogo o actualizar stock masivamente desde Excel o CSV"
@@ -709,8 +818,17 @@ export function InventoryManager({
                 </div>
 
                 <div className="space-y-2 col-span-2">
-                  <label className="text-xs text-ink-muted font-semibold uppercase block">Clasificación *</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs text-ink-muted font-semibold uppercase block">Clasificación *</label>
+                    <button
+                      type="button"
+                      onClick={() => openTaxonomyModal(newSubFamilia || newFamilia || "")}
+                      className="text-[11px] font-bold text-brand-fg hover:underline cursor-pointer flex items-center gap-1"
+                    >
+                      <Plus className="w-3 h-3" /> Gestionar Familias / Líneas
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
                       <span className="text-xs text-ink-subtle font-medium">Familia</span>
                       <select
@@ -729,9 +847,15 @@ export function InventoryManager({
                         value={newSubFamilia}
                         onChange={(e) => { setNewSubFamilia(e.target.value); setNewLinea(""); }}
                         disabled={!newFamilia}
-                        className={`${selectClase}disabled:opacity-50`}
+                        className={`${selectClase} disabled:opacity-50`}
                       >
-                        <option value="">{newFamilia ? "Seleccionar..." : "Elija una familia"}</option>
+                        <option value="">
+                          {!newFamilia
+                            ? "Elija una familia"
+                            : newSubFamilias.length === 0
+                            ? "Sin sub-familias (opcional)"
+                            : "Seleccionar..."}
+                        </option>
                         {newSubFamilias.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                       </select>
                     </div>
@@ -741,9 +865,15 @@ export function InventoryManager({
                         value={newLinea}
                         onChange={(e) => setNewLinea(e.target.value)}
                         disabled={!newSubFamilia}
-                        className={`${selectClase}disabled:opacity-50`}
+                        className={`${selectClase} disabled:opacity-50`}
                       >
-                        <option value="">{newSubFamilia ? "Seleccionar..." : "Elija una sub-familia"}</option>
+                        <option value="">
+                          {!newSubFamilia
+                            ? "Elija una sub-familia"
+                            : newLineas.length === 0
+                            ? "Sin líneas (opcional)"
+                            : "Seleccionar..."}
+                        </option>
                         {newLineas.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                       </select>
                     </div>
@@ -936,8 +1066,17 @@ export function InventoryManager({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-ink-muted font-semibold uppercase block">Clasificación *</label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">Clasificación *</label>
+                  <button
+                    type="button"
+                    onClick={() => openTaxonomyModal(editSubFamilia || editFamilia || "")}
+                    className="text-[11px] font-bold text-brand-fg hover:underline cursor-pointer flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Gestionar Familias / Líneas
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <span className="text-xs text-ink-subtle font-medium">Familia</span>
                     <select
@@ -955,9 +1094,15 @@ export function InventoryManager({
                       value={editSubFamilia}
                       onChange={(e) => { setEditSubFamilia(e.target.value); setEditLinea(""); }}
                       disabled={!editFamilia}
-                      className={`${selectClase}disabled:opacity-50`}
+                      className={`${selectClase} disabled:opacity-50`}
                     >
-                      <option value="">{editFamilia ? "Seleccionar..." : "—"}</option>
+                      <option value="">
+                        {!editFamilia
+                          ? "Elija una familia"
+                          : editSubFamilias.length === 0
+                          ? "Sin sub-familias (crea una)"
+                          : "Seleccionar..."}
+                      </option>
                       {editSubFamilias.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                     </select>
                   </div>
@@ -967,9 +1112,15 @@ export function InventoryManager({
                       value={editLinea}
                       onChange={(e) => setEditLinea(e.target.value)}
                       disabled={!editSubFamilia}
-                      className={`${selectClase}disabled:opacity-50`}
+                      className={`${selectClase} disabled:opacity-50`}
                     >
-                      <option value="">{editSubFamilia ? "Seleccionar..." : "—"}</option>
+                      <option value="">
+                        {!editSubFamilia
+                          ? "Elija una sub-familia"
+                          : editLineas.length === 0
+                          ? "Sin líneas (crea una)"
+                          : "Seleccionar..."}
+                      </option>
                       {editLineas.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                     </select>
                   </div>
@@ -1471,6 +1622,187 @@ export function InventoryManager({
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Taxonomy (Familias / Sub-familias / Líneas) Modal */}
+      {isTaxonomyModalOpen && (
+        <div className="fixed inset-0 z-[60] bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface border border-line rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-left">
+            <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
+              <h4 className="font-extrabold text-sm sm:text-base font-display text-ink flex items-center gap-2">
+                <Network className="w-5 h-5 text-brand-fg" />
+                Gestión de Familias, Sub-familias y Líneas
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsTaxonomyModalOpen(false)}
+                className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              <p className="text-xs text-ink-muted">
+                Crea o edita la jerarquía de productos: <strong>Familia (nivel 1)</strong> → <strong>Sub-familia (nivel 2)</strong> → <strong>Línea (nivel 3)</strong>.
+              </p>
+
+              <form onSubmit={handleCreateCategoria} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  placeholder="Nombre (ej. Lubricantes, Aceite 4T...)"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  className="flex-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink focus-visible:outline-none"
+                />
+                <select
+                  value={newCatParentId}
+                  onChange={(e) => setNewCatParentId(e.target.value)}
+                  className="bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none sm:max-w-[230px]"
+                >
+                  <option value="">Familia (nivel 1)</option>
+                  {categorias
+                    .filter((c) => c.nivel < 3 && c.activo !== false)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nivel === 2 ? `↳ ${c.nombre} (Sub-familia)` : `${c.nombre} (Familia)`}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={isSavingCat}
+                  className="btn-primary gap-1 shrink-0 disabled:opacity-50"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isSavingCat ? "Guardando..." : "Crear"}</span>
+                </button>
+              </form>
+
+              {taxMsg && (
+                <div className="p-2.5 bg-success-soft border border-success/30 text-success-fg rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                  <Check className="w-4 h-4 shrink-0" /> <span>{taxMsg}</span>
+                </div>
+              )}
+              {taxErr && (
+                <div className="p-2.5 bg-danger-soft border border-danger/30 text-danger-fg rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                  <X className="w-4 h-4 shrink-0" /> <span>{taxErr}</span>
+                </div>
+              )}
+
+              <div className="border-t border-line pt-3 space-y-2">
+                {construirArbol(categorias).length === 0 ? (
+                  <p className="text-xs text-ink-subtle text-center py-6">Aún no hay familias registradas.</p>
+                ) : (
+                  construirArbol(categorias).map((fam) => (
+                    <div key={fam.id} className="bg-surface-2/50 border border-line/70 rounded-2xl p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-ink">
+                          {fam.nombre} <span className="text-[10px] font-normal text-ink-subtle">(Familia)</span>
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setNewCatParentId(fam.id)}
+                            title="Agregar sub-familia a esta familia"
+                            className="px-2 py-1 rounded-lg bg-surface hover:bg-brand-soft text-brand-fg text-[10px] font-bold border border-line cursor-pointer"
+                          >
+                            + Sub-familia
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRenameCategoria(fam)}
+                            title="Renombrar"
+                            className="p-1 rounded-lg hover:bg-surface text-ink-muted hover:text-brand-fg cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategoria(fam)}
+                            title="Eliminar"
+                            className="p-1 rounded-lg hover:bg-danger-soft text-ink-muted hover:text-danger-fg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {fam.hijos.length > 0 && (
+                        <div className="pl-4 border-l-2 border-brand/25 space-y-1.5 mt-1">
+                          {fam.hijos.map((sub) => (
+                            <div key={sub.id} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-ink-muted">
+                                  {sub.nombre} <span className="text-[10px] text-ink-subtle">(Sub-familia)</span>
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setNewCatParentId(sub.id)}
+                                    title="Agregar línea a esta sub-familia"
+                                    className="px-1.5 py-0.5 rounded-md bg-surface hover:bg-brand-soft text-brand-fg text-[10px] font-bold border border-line cursor-pointer"
+                                  >
+                                    + Línea
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRenameCategoria(sub)}
+                                    title="Renombrar"
+                                    className="p-1 rounded-lg hover:bg-surface text-ink-muted hover:text-brand-fg cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCategoria(sub)}
+                                    title="Eliminar"
+                                    className="p-1 rounded-lg hover:bg-danger-soft text-ink-muted hover:text-danger-fg cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {sub.hijos.length > 0 && (
+                                <div className="pl-4 border-l border-line flex flex-wrap gap-1.5 pt-0.5">
+                                  {sub.hijos.map((lin) => (
+                                    <span
+                                      key={lin.id}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface border border-line text-[11px] text-ink"
+                                    >
+                                      <span>{lin.nombre}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRenameCategoria(lin)}
+                                        title="Renombrar línea"
+                                        className="text-ink-subtle hover:text-brand-fg cursor-pointer"
+                                      >
+                                        <Edit3 className="w-2.5 h-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteCategoria(lin)}
+                                        title="Eliminar línea"
+                                        className="text-ink-subtle hover:text-danger-fg cursor-pointer"
+                                      >
+                                        <Trash2 className="w-2.5 h-2.5" />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         </div>
