@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
   status VARCHAR(20) DEFAULT 'ACTIVE',
   branch VARCHAR(100) DEFAULT 'Sede Lima',
   department VARCHAR(100) DEFAULT 'Ventas',
-  sales_zone VARCHAR(100) DEFAULT 'Zona - Lima'
+  sales_zone VARCHAR(100) DEFAULT 'Zona - Lima',
+  quote_series VARCHAR(20) NULL
 );
 
 -- Taxonomia de catalogo: Familia (nivel 1) > Sub-familia (nivel 2) > Linea (nivel 3).

@@ -414,7 +414,8 @@ app.post("/api/auth/login", loginRateLimiter, async (req, res) => {
             role: user.role,
             status: user.status,
             branch: user.branch,
-            department: user.department
+            department: user.department,
+            quoteSeries: user.quote_series || undefined
           }
         });
       }
@@ -570,7 +571,7 @@ app.put("/api/roles/:id", async (req, res) => {
 // 3. USERS API (Persistent CRUD)
 app.get("/api/users", async (req, res) => {
   try {
-    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone FROM users ORDER BY name ASC");
+    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone, quote_series AS quoteSeries FROM users ORDER BY name ASC");
     if (rows && rows.length > 0) {
       inMemoryUsers.length = 0;
       inMemoryUsers.push(...rows.map((u: any) => ({ ...u, password: "" })));
@@ -596,9 +597,12 @@ app.post("/api/users", async (req, res) => {
       return res.status(409).json({ error: "Ya existe un usuario registrado con ese correo." });
     }
     const passwordHash = await bcrypt.hash(user.password || "123", 10);
+    const cleanSeries = typeof user.quoteSeries === "string" && user.quoteSeries.trim()
+      ? user.quoteSeries.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12)
+      : null;
     await pool.query(
-      "INSERT INTO users (id, name, email, password_hash, role, status, branch, department, sales_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [user.id, user.name, user.email, passwordHash, user.role, user.status || "ACTIVE", user.branch || "Sede Lima", user.department || "Ventas", user.salesZone || null]
+      "INSERT INTO users (id, name, email, password_hash, role, status, branch, department, sales_zone, quote_series) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [user.id, user.name, user.email, passwordHash, user.role, user.status || "ACTIVE", user.branch || "Sede Lima", user.department || "Ventas", user.salesZone || null, cleanSeries]
     );
   } catch (error: any) {
     console.warn("[USERS] Error guardando usuario en MySQL, guardando en memoria:", error?.message);
@@ -623,6 +627,13 @@ app.put("/api/users/:id", async (req, res) => {
     if (u.branch) { updates.push("branch = ?"); values.push(u.branch); }
     if (u.department) { updates.push("department = ?"); values.push(u.department); }
     if ('salesZone' in u) { updates.push("sales_zone = ?"); values.push(u.salesZone || null); }
+    if ('quoteSeries' in u) {
+      const cleanSeries = typeof u.quoteSeries === "string" && u.quoteSeries.trim()
+        ? u.quoteSeries.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12)
+        : null;
+      updates.push("quote_series = ?");
+      values.push(cleanSeries);
+    }
 
     if (updates.length > 0) {
       values.push(id);
@@ -1548,8 +1559,54 @@ async function crearOrdenPicking(connection: any, quoteId: string, branch?: stri
 
 app.post("/api/quotes", async (req, res) => {
   const quote = req.body;
+
+  // Asignar serie correlativa por vendedor al guardar (evita saltos si deja borradores abiertos)
   if (!quote.id) {
-    quote.id = `COT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    let series = typeof quote.quoteSeries === "string" && quote.quoteSeries.trim()
+      ? quote.quoteSeries.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12)
+      : "";
+
+    try {
+      if (!series && quote.advisor) {
+        const [userRows]: any = await pool.query(
+          "SELECT id, quote_series FROM users WHERE LOWER(name) = ? LIMIT 1",
+          [String(quote.advisor).trim().toLowerCase()]
+        );
+        const foundUser = Array.isArray(userRows) && userRows[0] ? userRows[0] : null;
+        if (foundUser?.quote_series) {
+          series = String(foundUser.quote_series).trim().toUpperCase();
+        } else {
+          // Generar y asignar automáticamente la siguiente serie libre C001, C002...
+          const [usedRows]: any = await pool.query(
+            "SELECT quote_series FROM users WHERE quote_series IS NOT NULL AND quote_series != ''"
+          );
+          const usedSet = new Set((usedRows || []).map((r: any) => String(r.quote_series).toUpperCase()));
+          let idx = 1;
+          while (usedSet.has(`C${String(idx).padStart(3, "0")}`)) idx++;
+          series = `C${String(idx).padStart(3, "0")}`;
+          if (foundUser?.id) {
+            await pool.query("UPDATE users SET quote_series = ? WHERE id = ?", [series, foundUser.id]);
+          }
+        }
+      }
+
+      if (!series) series = "C001";
+
+      const [lastQuoteRows]: any = await pool.query(
+        "SELECT id FROM quotes WHERE id LIKE ? ORDER BY id DESC LIMIT 1",
+        [`${series}-%`]
+      );
+      let nextSeq = 1;
+      if (Array.isArray(lastQuoteRows) && lastQuoteRows[0]?.id) {
+        const parts = String(lastQuoteRows[0].id).split("-");
+        const lastNum = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(lastNum) && lastNum >= 1) nextSeq = lastNum + 1;
+      }
+      quote.id = `${series}-${String(nextSeq).padStart(6, "0")}`;
+    } catch (seqErr: any) {
+      console.warn("[QUOTES] Error calculando correlativo por serie:", seqErr?.message);
+      quote.id = `${series || "COT"}-${Date.now().toString().slice(-6)}`;
+    }
   }
 
   // El cliente no es una fuente de confianza para el precio. Cada linea se

@@ -475,6 +475,7 @@ export function AdminPanel({
   const [newUserBranch, setNewUserBranch] = useState("Sede Lima");
   const [newUserDept, setNewUserDept] = useState("Ventas");
   const [newUserSalesZone, setNewUserSalesZone] = useState<import("../types").SalesZone>("Zona - Lima");
+  const [newUserQuoteSeries, setNewUserQuoteSeries] = useState("");
 
   // Mantener la sede y departamento por defecto sincronizados con los registros activos
   useEffect(() => {
@@ -503,6 +504,7 @@ export function AdminPanel({
   const [editUserBranch, setEditUserBranch] = useState("");
   const [editUserDept, setEditUserDept] = useState("");
   const [editUserSalesZone, setEditUserSalesZone] = useState<import("../types").SalesZone>("Zona - Lima");
+  const [editUserQuoteSeries, setEditUserQuoteSeries] = useState("");
   const [editUserStatus, setEditUserStatus] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
   const [isSavingUserEdit, setIsSavingUserEdit] = useState(false);
 
@@ -620,10 +622,12 @@ export function AdminPanel({
         branch: newUserBranch,
         department: newUserDept,
         salesZone: isSales ? newUserSalesZone : undefined,
+        quoteSeries: newUserQuoteSeries.trim() ? newUserQuoteSeries.trim().toUpperCase() : undefined,
         status: "ACTIVE"
       });
       setNewUserName("");
       setNewUserEmail("");
+      setNewUserQuoteSeries("");
       setUserMsg("¡Usuario registrado exitosamente!");
       setTimeout(() => setUserMsg(""), 2000);
     } catch (err) {
@@ -654,6 +658,7 @@ export function AdminPanel({
     setEditUserBranch(validBranch);
     setEditUserDept(validDept);
     setEditUserSalesZone(u.salesZone || "Zona - Lima");
+    setEditUserQuoteSeries(u.quoteSeries || "");
     setEditUserStatus(u.status);
   };
 
@@ -671,6 +676,7 @@ export function AdminPanel({
         branch: editUserBranch,
         department: editUserDept,
         salesZone: isSales ? editUserSalesZone : undefined,
+        quoteSeries: editUserQuoteSeries.trim() ? editUserQuoteSeries.trim().toUpperCase() : undefined,
         status: editUserStatus
       });
       setEditingUser(null);
@@ -1261,17 +1267,30 @@ export function AdminPanel({
               </div>
 
               {isSalesProfile(newUserRole, newUserDept, rolesList) && (
-                <div className="space-y-1">
-                  <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas (Comisiones)</label>
-                  <select
-                    value={newUserSalesZone}
-                    onChange={(e) => setNewUserSalesZone(e.target.value as any)}
-                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
-                  >
-                    <option value="Zona - Lima">Zona - Lima</option>
-                    <option value="Provincia - Con Metas">Provincia - Con Metas</option>
-                    <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas (Comisiones)</label>
+                    <select
+                      value={newUserSalesZone}
+                      onChange={(e) => setNewUserSalesZone(e.target.value as any)}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
+                    >
+                      <option value="Zona - Lima">Zona - Lima</option>
+                      <option value="Provincia - Con Metas">Provincia - Con Metas</option>
+                      <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs text-brand-fg uppercase font-bold block">Serie Cotizaciones</label>
+                    <input
+                      type="text"
+                      maxLength={12}
+                      placeholder="Ej. C001 (auto si vacío)"
+                      value={newUserQuoteSeries}
+                      onChange={(e) => setNewUserQuoteSeries(e.target.value.toUpperCase())}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono font-bold text-ink uppercase focus-visible:outline-none"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -2169,17 +2188,30 @@ export function AdminPanel({
               </div>
 
               {isSalesProfile(editUserRole, editUserDept, rolesList) && (
-                <div className="space-y-1">
-                  <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas / Esquema de Comisión</label>
-                  <select
-                    value={editUserSalesZone}
-                    onChange={(e) => setEditUserSalesZone(e.target.value as any)}
-                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
-                  >
-                    <option value="Zona - Lima">Zona - Lima</option>
-                    <option value="Provincia - Con Metas">Provincia - Con Metas</option>
-                    <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas / Comisión</label>
+                    <select
+                      value={editUserSalesZone}
+                      onChange={(e) => setEditUserSalesZone(e.target.value as any)}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
+                    >
+                      <option value="Zona - Lima">Zona - Lima</option>
+                      <option value="Provincia - Con Metas">Provincia - Con Metas</option>
+                      <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs text-brand-fg uppercase font-bold block">Serie Cotizaciones</label>
+                    <input
+                      type="text"
+                      maxLength={12}
+                      placeholder="Ej. C001"
+                      value={editUserQuoteSeries}
+                      onChange={(e) => setEditUserQuoteSeries(e.target.value.toUpperCase())}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono font-bold text-ink uppercase focus-visible:outline-none"
+                    />
+                  </div>
                 </div>
               )}
 

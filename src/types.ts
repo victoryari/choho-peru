@@ -7,6 +7,7 @@ export interface User {
   branch: string;
   department: string;
   salesZone?: 'Zona - Lima' | 'Provincia - Con Metas' | 'Provincia - Desde 1era Venta';
+  quoteSeries?: string;
 }
 
 export interface RolePermission {

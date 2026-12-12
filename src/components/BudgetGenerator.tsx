@@ -21,7 +21,7 @@ interface BudgetGeneratorProps {
   onUpdateQty: (sku: string, newQty: number) => void;
   onRemoveItem: (sku: string) => void;
   onClearBudget: () => void;
-  onSaveQuote: (quote: Omit<Quote, "id" | "date"> & { paymentType?: "Contado" | "Crédito"; validityDays?: number }) => Promise<Quote | null>;
+  onSaveQuote: (quote: Omit<Quote, "id" | "date"> & { paymentType?: "Contado" | "Crédito"; validityDays?: number; quoteSeries?: string }) => Promise<Quote | null>;
   currentUserName: string;
   region?: "LIMA" | "PROVINCIA";
   advisorRole?: string;
@@ -41,7 +41,10 @@ export function BudgetGenerator({
   errorMsg,
   onClearError
 }: BudgetGeneratorProps) {
-  const { products, setBudgetItems, companySettings, discountRules } = useAppStore();
+  const { products, setBudgetItems, companySettings, discountRules, currentUser } = useAppStore();
+
+  const sellerSeries = currentUser?.quoteSeries || "AUTO";
+  const todayDisplay = new Date().toLocaleDateString("es-PE");
 
   // Search & Omnibox states
   const [searchQuery, setSearchQuery] = useState("");
@@ -63,6 +66,7 @@ export function BudgetGenerator({
   const [creditDays, setCreditDays] = useState<number>(15);
   const [validityDays, setValidityDays] = useState<number>(15);
   const [currency, setCurrency] = useState<"PEN" | "USD">("PEN");
+  const [notes, setNotes] = useState("");
 
   // Save & Share states
   const [isSaving, setIsSaving] = useState(false);
@@ -240,7 +244,8 @@ export function BudgetGenerator({
           discountMessage: l.message
         })),
         paymentType,
-        validityDays
+        validityDays,
+        quoteSeries: currentUser?.quoteSeries
       };
 
       const savedQuote = await onSaveQuote(quotePayload);
@@ -320,10 +325,198 @@ export function BudgetGenerator({
 
   return (
     <div className="space-y-4 text-left">
-      {/* POS Top Action & Search Bar */}
-      <div className="bg-surface border border-line rounded-2xl p-4 shadow-xs relative">
+      {/* 1. CABECERA DEL DOCUMENTO ERP (Datos del Cliente + Datos Comerciales) */}
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-brand/10 text-brand-fg">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-sm text-ink font-display">
+                Cotización Comercial ERP
+              </h3>
+              <p className="text-[11px] text-ink-subtle font-mono">
+                Serie asignada: <strong className="text-brand-fg">{sellerSeries}</strong> · Correlativo generado automáticamente al guardar
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-surface-2 border border-line text-[11px] font-mono font-bold text-ink-muted">
+              BORRADOR · {sellerSeries}-XXXXXX
+            </span>
+            {detectedDocType && (
+              <span className="px-2 py-1 rounded-lg bg-brand/10 text-brand-fg text-[10px] font-bold font-mono uppercase">
+                {detectedDocType} ({cleanDoc.length} dígitos)
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Izquierda (7 cols): Datos del Cliente */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-brand-fg" />
+              <span>Datos del Cliente</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-5 space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">RUC / DNI</label>
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1 min-w-0">
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-subtle" />
+                    <input
+                      type="text"
+                      placeholder="Ej. 20608542193"
+                      value={ruc}
+                      onChange={(e) => setRuc(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          querySUNAT();
+                        }
+                      }}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl pl-8 pr-2.5 py-2 text-xs text-ink focus-visible:outline-none font-mono"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={querySUNAT}
+                    disabled={isSearchingSUNAT || !cleanDoc}
+                    className="btn-danger-ghost px-2.5 h-[34px] shrink-0 text-[11px] font-bold"
+                    title="Consultar en SUNAT / RENIEC"
+                  >
+                    {isSearchingSUNAT ? "..." : "SUNAT"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="sm:col-span-7 space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Razón Social / Nombre *</label>
+                <input
+                  type="text"
+                  placeholder="Nombre o razón comercial"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none font-medium"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-7 space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Dirección de Despacho</label>
+                <input
+                  type="text"
+                  placeholder="Av. Principal, Ciudad"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-5 space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Teléfono / WhatsApp</label>
+                <div className="relative">
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-subtle" />
+                  <input
+                    type="text"
+                    placeholder="Ej. 987654321"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl pl-8 pr-3 py-2 text-xs text-ink focus-visible:outline-none font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {sunatStatus === "success" && (
+              <div className="p-2.5 bg-success-soft border border-success/30 text-success-fg rounded-xl flex items-center gap-2 text-xs font-semibold">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  Validado con SUNAT · ACTIVO y HABIDO {apiSource ? `(${apiSource})` : ""}
+                </span>
+              </div>
+            )}
+
+            {sunatStatus === "error" && (
+              <div className="p-2.5 bg-warning-soft dark:bg-warning/30 border border-warning/30 text-warning-fg rounded-xl flex items-center gap-2 text-xs font-semibold">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>No se encontró RUC. Ingrese los datos de forma manual.</span>
+              </div>
+            )}
+          </div>
+
+          {/* Derecha (5 cols): Datos Comerciales del Documento */}
+          <div className="lg:col-span-5 lg:border-l lg:border-line lg:pl-5 space-y-3">
+            <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5 text-brand-fg" />
+              <span>Condiciones del Documento</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Fecha Emisión</label>
+                <div className="bg-surface-2 rounded-xl px-3 py-2 text-xs font-mono font-bold text-ink">
+                  {todayDisplay}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Moneda</label>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as any)}
+                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                >
+                  <option value="PEN">Soles (PEN)</option>
+                  <option value="USD">Dólares (USD)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Forma de Pago</label>
+                <select
+                  value={paymentType}
+                  onChange={(e) => setPaymentType(e.target.value as any)}
+                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                >
+                  <option value="Contado">Contado Inmediato</option>
+                  <option value="Crédito">Crédito Comercial</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Validez Oferta</label>
+                <select
+                  value={validityDays}
+                  onChange={(e) => setValidityDays(Number(e.target.value))}
+                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                >
+                  <option value={7}>7 Días Calendario</option>
+                  <option value={15}>15 Días Calendario</option>
+                  <option value={30}>30 Días Calendario</option>
+                </select>
+              </div>
+
+              <div className="col-span-2 space-y-1">
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Asesor / Sede</label>
+                <div className="bg-surface-2 rounded-xl px-3 py-2 text-xs font-semibold text-ink truncate">
+                  {currentUserName} · {currentUser?.branch || "Sede Lima"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. BUSCADOR Y DETALLE TABULAR DE LÍNEAS */}
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        {/* Buscador de Productos + Chips Alta Rotación */}
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          {/* Omnibox POS Search */}
           <div className="relative flex-1">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-fg" />
@@ -357,9 +550,8 @@ export function BudgetGenerator({
               </div>
             </div>
 
-            {/* Fast Dropdown Results */}
             {isSearchFocused && searchQuery.trim().length >= 1 && (
-              <div 
+              <div
                 className="absolute left-0 right-0 top-full mt-2 bg-surface border border-line rounded-2xl shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150"
                 onMouseDown={(e) => e.preventDefault()}
               >
@@ -369,7 +561,7 @@ export function BudgetGenerator({
                 </div>
                 {filteredProducts.length === 0 ? (
                   <div className="p-6 text-center text-xs text-ink-muted">
-                    No se encontraron repuestos con el término <span className="font-bold text-ink">"{searchQuery}"</span>
+                    No se encontraron productos con el término <span className="font-bold text-ink">"{searchQuery}"</span>
                   </div>
                 ) : (
                   <div className="divide-y divide-line/60">
@@ -396,10 +588,10 @@ export function BudgetGenerator({
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-xs font-bold text-brand-fg">{prod.sku}</span>
                                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                                  isOutOfStock 
-                                    ? "bg-danger-soft text-danger-fg" 
-                                    : isLowStock 
-                                    ? "bg-warning-soft text-warning-fg" 
+                                  isOutOfStock
+                                    ? "bg-danger-soft text-danger-fg"
+                                    : isLowStock
+                                    ? "bg-warning-soft text-warning-fg"
                                     : "bg-success-soft text-success-fg"
                                 }`}>
                                   {isOutOfStock ? "Agotado" : `${prod.stock} disponibles`}
@@ -436,7 +628,6 @@ export function BudgetGenerator({
             )}
           </div>
 
-          {/* Quick Rotation Buttons */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 shrink-0">
             <span className="text-[11px] font-bold text-ink-subtle uppercase flex items-center gap-1 shrink-0 mr-1">
               <Zap className="w-3 h-3 text-brand-fg" /> Alta Rotación:
@@ -455,450 +646,345 @@ export function BudgetGenerator({
             ))}
           </div>
         </div>
-      </div>
 
-      {/* Main Grid: Items (Left) + Client & Summary (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-left items-start">
-        {/* Left Column (7 cols): Items Table & Terminal Area */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="bg-surface border border-line rounded-2xl p-5 shadow-xs">
-            <div className="flex items-center justify-between pb-3.5 border-b border-line">
-              <div className="flex items-center gap-2.5">
-                <div className="p-1.5 bg-brand/10 dark:bg-brand/20 rounded-lg text-brand-fg">
-                  <ShoppingCart className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-ink font-display flex items-center gap-2">
-                    Items del Presupuesto Comercial
-                  </h3>
-                  <p className="text-[11px] text-ink-subtle font-medium">
-                    {budgetItems.length} ítem{budgetItems.length !== 1 ? "s" : ""} registrados · {totalUnits} unidade{totalUnits !== 1 ? "s" : ""}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {totalSavings > 0 && (
-                  <span className="text-[11px] font-bold text-success-fg bg-success-soft px-2.5 py-1 rounded-full border border-success/20 flex items-center gap-1 shadow-2xs">
-                    <Zap className="w-3 h-3 text-warning fill-warning" />
-                    <span>Descuentos activos (-S/ {totalSavings.toFixed(2)})</span>
-                  </span>
-                )}
-                {budgetItems.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={onClearBudget}
-                    className="text-xs font-semibold text-ink-subtle hover:text-danger-fg transition-colors cursor-pointer px-2 py-1 rounded-lg hover:bg-danger-soft"
-                  >
-                    Vaciar todo
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Items List */}
-            <div className="mt-4 space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
-              {budgetItems.length === 0 ? (
-                <div className="py-14 px-4 text-center border-2 border-dashed border-line rounded-2xl bg-surface-2/40">
-                  <div className="w-12 h-12 rounded-2xl bg-brand/10 text-brand-fg flex items-center justify-center mx-auto mb-3">
-                    <Store className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-bold text-xs text-ink mb-1">El presupuesto está vacío</h4>
-                  <p className="text-ink-subtle text-xs max-w-sm mx-auto mb-4">
-                    Utilice el buscador superior (F2) o agregue repuestos frecuentes para armar la cotización en segundos.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {popularProducts.map((p) => (
-                      <button
-                        key={p.sku}
-                        type="button"
-                        onClick={() => handleAddProduct(p)}
-                        className="px-3 py-1.5 rounded-xl border border-line bg-surface hover:bg-brand hover:text-brand-contrast text-ink text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Añadir {p.sku}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                lineCalculations.map((item) => {
-                  const stockAvailable = item.matchingProd ? item.matchingProd.stock : null;
-
-                  return (
-                    <div
-                      key={item.sku}
-                      className="p-3 bg-surface hover:bg-surface-2/70 border border-line rounded-2xl transition-all shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center flex-wrap gap-2">
-                          <span className="text-xs font-mono text-brand-fg font-extrabold">{item.sku}</span>
-                          {stockAvailable !== null && (
-                            <span className="text-[10px] font-mono font-semibold text-ink-subtle bg-surface-2 px-1.5 py-0.5 rounded">
-                              Stock: {stockAvailable} und
-                            </span>
-                          )}
-                          {item.hasDiscount && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-success-fg bg-success-soft px-2 py-0.5 rounded-full border border-success/20">
-                              <Percent className="w-2.5 h-2.5" />
-                              <span>
-                                {item.discountPercent > 0 ? `-${item.discountPercent.toFixed(0)}%` : `-S/ ${item.discountUnit.toFixed(2)}`}
-                              </span>
-                              <span className="font-normal opacity-80 text-micro">
-                                ({paymentType === "Contado" ? "Contado" : "Crédito"}{item.subsidyRule ? " + Flete" : ""})
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="text-xs font-bold text-ink truncate mt-0.5" title={item.name}>{item.name}</h4>
-                        
-                        <div className="flex items-center gap-2 mt-1">
-                          {item.hasDiscount ? (
-                            <>
-                              <span className="text-xs font-mono text-ink-subtle line-through">
-                                S/ {item.basePrice.toFixed(2)}
-                              </span>
-                              <span className="text-xs font-mono font-extrabold text-success-fg">
-                                S/ {item.priceFinal.toFixed(2)} c/u
-                              </span>
-                              <span className="text-[10px] text-success-fg bg-success-soft/70 px-1.5 py-0.2 rounded font-medium border border-success/20">
-                                Ahorro S/ {item.discountUnit.toFixed(2)}/u
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-xs font-mono text-ink-subtle">
-                              S/ {item.basePrice.toFixed(2)} c/u
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                        {/* Qty edit with direct keyboard input support */}
-                        <div className="flex items-center bg-surface border border-line rounded-xl px-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQtyDrafts((prev) => {
-                                const next = { ...prev };
-                                delete next[item.sku];
-                                return next;
-                              });
-                              onUpdateQty(item.sku, Math.max(1, item.qty - 1));
-                            }}
-                            className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold transition-colors cursor-pointer"
-                            title="Disminuir cantidad"
-                          >
-                            -
-                          </button>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            value={qtyDrafts[item.sku] !== undefined ? qtyDrafts[item.sku] : String(item.qty)}
-                            onChange={(e) => {
-                              const raw = e.target.value.replace(/\D/g, "");
-                              setQtyDrafts((prev) => ({ ...prev, [item.sku]: raw }));
-                              const val = parseInt(raw, 10);
-                              if (!isNaN(val) && val > 0) {
-                                onUpdateQty(item.sku, val);
-                              }
-                            }}
-                            onBlur={() => {
-                              const raw = qtyDrafts[item.sku];
-                              const val = raw !== undefined ? parseInt(raw, 10) : item.qty;
-                              if (isNaN(val) || val < 1) {
-                                onUpdateQty(item.sku, 1);
-                              }
-                              setQtyDrafts((prev) => {
-                                const next = { ...prev };
-                                delete next[item.sku];
-                                return next;
-                              });
-                            }}
-                            onFocus={(e) => e.target.select()}
-                            className="w-12 text-center text-xs font-mono font-bold text-ink bg-transparent focus-visible:outline-none focus:bg-surface-2 dark:focus:bg-ink rounded py-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQtyDrafts((prev) => {
-                                const next = { ...prev };
-                                delete next[item.sku];
-                                return next;
-                              });
-                              onUpdateQty(item.sku, item.qty + 1);
-                            }}
-                            className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold transition-colors cursor-pointer"
-                            title="Aumentar cantidad"
-                          >
-                            +
-                          </button>
-                        </div>
-
-                        {/* Subtotal with discount indicator */}
-                        <div className="text-right min-w-[85px]">
-                          <span className="text-xs font-bold font-mono text-ink block">
-                            S/ {item.lineTotal.toFixed(2)}
-                          </span>
-                          {item.hasDiscount && (
-                            <span className="text-[10px] font-mono text-success-fg font-semibold block">
-                              -S/ {item.discountTotal.toFixed(2)}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Remove */}
-                        <button
-                          type="button"
-                          onClick={() => onRemoveItem(item.sku)}
-                          className="text-ink-subtle hover:text-danger-fg transition-colors p-1.5 rounded-lg hover:bg-danger-soft cursor-pointer"
-                          title="Eliminar ítem"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+        {/* Cabecera de Tabla */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+          <div className="flex items-center gap-2">
+            <ShoppingCart className="w-4 h-4 text-brand-fg" />
+            <h4 className="font-extrabold text-xs sm:text-sm text-ink font-display">
+              Detalle de Productos ({budgetItems.length} ítems · {totalUnits} und.)
+            </h4>
+          </div>
+          <div className="flex items-center gap-2">
+            {totalSavings > 0 && (
+              <span className="text-[11px] font-bold text-success-fg bg-success-soft px-2.5 py-0.5 rounded-full border border-success/20">
+                Descuento aplicado: -S/ {totalSavings.toFixed(2)}
+              </span>
+            )}
+            {budgetItems.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearBudget}
+                className="text-xs font-semibold text-ink-subtle hover:text-danger-fg transition-colors cursor-pointer px-2 py-1 rounded-lg hover:bg-danger-soft"
+              >
+                Vaciar líneas
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Right Column (5 cols): Client, Conditions & Financial Summary */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Client Metadata Section */}
-          <div className="bg-surface border border-line rounded-2xl p-5 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
-              <h3 className="font-extrabold text-sm text-ink font-display flex items-center gap-2">
-                <User className="w-4 h-4 text-brand-fg" />
-                Información del Cliente
-              </h3>
-              {detectedDocType && (
-                <span className="px-2 py-0.5 rounded-full bg-brand/10 text-brand-fg text-[10px] font-bold font-mono uppercase">
-                  {detectedDocType} ({cleanDoc.length} dígitos)
-                </span>
-              )}
+        {budgetItems.length === 0 ? (
+          <div className="py-12 px-4 text-center border-2 border-dashed border-line rounded-2xl bg-surface-2/40">
+            <div className="w-11 h-11 rounded-2xl bg-brand/10 text-brand-fg flex items-center justify-center mx-auto mb-2.5">
+              <Store className="w-5 h-5" />
+            </div>
+            <h4 className="font-bold text-xs text-ink mb-1">Aún no hay líneas agregadas</h4>
+            <p className="text-ink-subtle text-xs max-w-md mx-auto">
+              Usa el buscador superior (`F2` o `Ctrl+K`) o los accesos de Alta Rotación para agregar productos a la cotización.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Vista Tabla ERP (Tablet / Desktop) */}
+            <div className="hidden md:block overflow-x-auto border border-line rounded-2xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-surface-2/80 border-b border-line text-ink-muted uppercase font-mono text-[10px]">
+                    <th className="py-2.5 px-3 w-10 text-center">#</th>
+                    <th className="py-2.5 px-3">SKU</th>
+                    <th className="py-2.5 px-3">Descripción del Producto</th>
+                    <th className="py-2.5 px-3 text-center">Stock</th>
+                    <th className="py-2.5 px-3 text-center">Cant.</th>
+                    <th className="py-2.5 px-3 text-right">P. Lista</th>
+                    <th className="py-2.5 px-3 text-right">Dscto.</th>
+                    <th className="py-2.5 px-3 text-right">P. Unit.</th>
+                    <th className="py-2.5 px-3 text-right">Subtotal</th>
+                    <th className="py-2.5 px-3 w-10 text-center"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/60">
+                  {lineCalculations.map((item, idx) => {
+                    const stockAvailable = item.matchingProd ? item.matchingProd.stock : null;
+                    return (
+                      <tr key={item.sku} className="hover:bg-surface-2/50 transition-colors">
+                        <td className="py-2.5 px-3 text-center font-mono text-ink-subtle">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-mono font-extrabold text-brand-fg whitespace-nowrap">{item.sku}</td>
+                        <td className="py-2.5 px-3 font-semibold text-ink max-w-[260px] truncate" title={item.name}>
+                          {item.name}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {stockAvailable !== null ? (
+                            <span className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                              stockAvailable <= 0
+                                ? "bg-danger-soft text-danger-fg"
+                                : "bg-surface-2 text-ink-muted"
+                            }`}>
+                              {stockAvailable} und
+                            </span>
+                          ) : (
+                            <span className="text-ink-subtle">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="inline-flex items-center bg-surface border border-line rounded-xl px-1 mx-auto">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQtyDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.sku];
+                                  return next;
+                                });
+                                onUpdateQty(item.sku, Math.max(1, item.qty - 1));
+                              }}
+                              className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              value={qtyDrafts[item.sku] !== undefined ? qtyDrafts[item.sku] : String(item.qty)}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/\D/g, "");
+                                setQtyDrafts((prev) => ({ ...prev, [item.sku]: raw }));
+                                const val = parseInt(raw, 10);
+                                if (!isNaN(val) && val > 0) {
+                                  onUpdateQty(item.sku, val);
+                                }
+                              }}
+                              onBlur={() => {
+                                const raw = qtyDrafts[item.sku];
+                                const val = raw !== undefined ? parseInt(raw, 10) : item.qty;
+                                if (isNaN(val) || val < 1) {
+                                  onUpdateQty(item.sku, 1);
+                                }
+                                setQtyDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.sku];
+                                  return next;
+                                });
+                              }}
+                              onFocus={(e) => e.target.select()}
+                              className="w-12 text-center text-xs font-mono font-bold text-ink bg-transparent focus-visible:outline-none focus:bg-surface-2 rounded py-0.5"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQtyDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.sku];
+                                  return next;
+                                });
+                                onUpdateQty(item.sku, item.qty + 1);
+                              }}
+                              className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-ink-muted whitespace-nowrap">
+                          S/ {item.basePrice.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                          {item.hasDiscount ? (
+                            <span className="text-success-fg font-bold">
+                              {item.discountPercent > 0 ? `-${item.discountPercent.toFixed(0)}%` : `-S/ ${item.discountUnit.toFixed(2)}`}
+                            </span>
+                          ) : (
+                            <span className="text-ink-subtle">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-ink whitespace-nowrap">
+                          S/ {item.priceFinal.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-extrabold text-ink whitespace-nowrap">
+                          S/ {item.lineTotal.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => onRemoveItem(item.sku)}
+                            className="text-ink-subtle hover:text-danger-fg p-1.5 rounded-lg hover:bg-danger-soft cursor-pointer"
+                            title="Eliminar línea"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
-            <div className="space-y-3.5">
-              {/* RUC / DNI Input + Peru API Button */}
-              <div className="space-y-1">
-                <label className="text-xs text-ink-muted font-semibold uppercase block flex items-center justify-between">
-                  <span>RUC o DNI del Cliente</span>
-                  <span className="text-micro font-normal text-ink-subtle">Peru API / SUNAT</span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-subtle" />
-                    <input
-                      type="text"
-                      placeholder="Ej. 20608542193"
-                      value={ruc}
-                      onChange={(e) => setRuc(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          querySUNAT();
-                        }
-                      }}
-                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl pl-9 pr-3 py-2 text-xs text-ink focus-visible:outline-none font-mono"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={querySUNAT}
-                    disabled={isSearchingSUNAT || !cleanDoc}
-                    className="btn-danger-ghost px-3.5 h-9 shrink-0 gap-1.5 text-xs font-bold"
-                  >
-                    {isSearchingSUNAT ? "Consultando..." : "Consultar SUNAT"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Status Banner */}
-              {sunatStatus === "success" && (
-                <div className="p-3 bg-success-soft border border-success/30 text-success-fg rounded-xl flex items-center gap-2 text-xs font-semibold">
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div>Datos validados con SUNAT. Contribuyente ACTIVO y HABIDO.</div>
-                    {apiSource && (
-                      <div className="text-[10px] opacity-80 font-normal font-mono">
-                        Validado vía {apiSource}
+            {/* Vista Tarjetas Compactas (Móvil) */}
+            <div className="md:hidden space-y-2.5">
+              {lineCalculations.map((item) => {
+                const stockAvailable = item.matchingProd ? item.matchingProd.stock : null;
+                return (
+                  <div key={item.sku} className="p-3 bg-surface-2/40 border border-line rounded-2xl space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono font-extrabold text-brand-fg">{item.sku}</span>
+                          {stockAvailable !== null && (
+                            <span className="text-[10px] font-mono text-ink-subtle">Stock: {stockAvailable}</span>
+                          )}
+                        </div>
+                        <h4 className="text-xs font-bold text-ink truncate">{item.name}</h4>
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(item.sku)}
+                        className="text-ink-subtle hover:text-danger-fg p-1 rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center bg-surface border border-line rounded-xl px-1">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(item.sku, Math.max(1, item.qty - 1))}
+                          className="px-2 py-1 text-ink-muted font-bold"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={qtyDrafts[item.sku] !== undefined ? qtyDrafts[item.sku] : String(item.qty)}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/\D/g, "");
+                            setQtyDrafts((prev) => ({ ...prev, [item.sku]: raw }));
+                            const val = parseInt(raw, 10);
+                            if (!isNaN(val) && val > 0) onUpdateQty(item.sku, val);
+                          }}
+                          onBlur={() => {
+                            const raw = qtyDrafts[item.sku];
+                            const val = raw !== undefined ? parseInt(raw, 10) : item.qty;
+                            if (isNaN(val) || val < 1) onUpdateQty(item.sku, 1);
+                            setQtyDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[item.sku];
+                              return next;
+                            });
+                          }}
+                          className="w-10 text-center text-xs font-mono font-bold text-ink bg-transparent"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(item.sku, item.qty + 1)}
+                          className="px-2 py-1 text-ink-muted font-bold"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-mono font-extrabold text-ink">S/ {item.lineTotal.toFixed(2)}</div>
+                        <div className="text-[10px] font-mono text-ink-subtle">S/ {item.priceFinal.toFixed(2)} c/u</div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {sunatStatus === "error" && (
-                <div className="p-3 bg-warning-soft dark:bg-warning/30 border border-warning/30 dark:border-warning/60 text-warning-fg rounded-xl flex items-center gap-2 text-xs font-semibold">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>No se encontró RUC. Ingrese los datos de forma manual.</span>
-                </div>
-              )}
-
-              {/* Client fields */}
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-ink-muted font-semibold uppercase block">
-                    Razón Social / Nombre
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Nombre o razón comercial"
-                    value={clientName}
-                    onChange={(e) => setClientName(e.target.value)}
-                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink focus-visible:outline-none font-medium"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs text-ink-muted font-semibold uppercase block">
-                    Dirección de Despacho
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Av. Principal, Ciudad"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink focus-visible:outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs text-ink-muted font-semibold uppercase block flex items-center justify-between">
-                    <span>Teléfono / WhatsApp</span>
-                    <span className="text-micro text-emerald-600 dark:text-emerald-400 font-semibold font-mono">Para PDF y WhatsApp</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-subtle" />
-                    <input
-                      type="text"
-                      placeholder="Ej. 987654321 o +51 987 654 321"
-                      value={clientPhone}
-                      onChange={(e) => setClientPhone(e.target.value)}
-                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl pl-9 pr-3.5 py-2 text-xs text-ink focus-visible:outline-none font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
+                );
+              })}
             </div>
-          </div>
+          </>
+        )}
+      </div>
 
-          {/* Commercial Conditions */}
-          <div className="bg-surface border border-line rounded-2xl p-4 shadow-xs">
-            <h4 className="text-xs font-extrabold text-ink uppercase tracking-wide mb-3 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-brand-fg" />
-              Condiciones de la Oferta
-            </h4>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="text-micro font-bold uppercase text-ink-subtle block">Forma de Pago</label>
-                <select
-                  value={paymentType}
-                  onChange={(e) => setPaymentType(e.target.value as any)}
-                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-1.5 border border-line focus:outline-none cursor-pointer"
-                >
-                  <option value="Contado">Contado Inmediato</option>
-                  <option value="Crédito">Crédito Comercial</option>
-                </select>
-              </div>
+      {/* 3. PIE DEL DOCUMENTO ERP (Observaciones + Resumen Financiero + Acciones) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-7 bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-2.5">
+          <label className="text-xs font-extrabold text-ink uppercase tracking-wide block">
+            Observaciones / Notas Comerciales
+          </label>
+          <textarea
+            rows={4}
+            placeholder="Ej. Tiempo de entrega, agencia de transporte, condiciones especiales..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none resize-none"
+          />
+          <p className="text-[11px] text-ink-subtle">
+            El número correlativo definitivo de la serie <strong className="font-mono text-ink">{sellerSeries}</strong> se asignará al guardar la cotización.
+          </p>
+        </div>
 
-              <div className="space-y-1">
-                <label className="text-micro font-bold uppercase text-ink-subtle block">Validez Oferta</label>
-                <select
-                  value={validityDays}
-                  onChange={(e) => setValidityDays(Number(e.target.value))}
-                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-1.5 border border-line focus:outline-none cursor-pointer"
-                >
-                  <option value={7}>7 Días Calendario</option>
-                  <option value={15}>15 Días Calendario</option>
-                  <option value={30}>30 Días Calendario</option>
-                </select>
-              </div>
-            </div>
-          </div>
+        <div className="lg:col-span-5 bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+          <h3 className="font-extrabold text-sm text-ink font-display pb-2.5 border-b border-line flex items-center justify-between">
+            <span>Resumen Financiero</span>
+            <span className="text-micro text-ink-subtle font-mono uppercase">{currency === "USD" ? "Dólares (USD)" : "Soles (PEN)"}</span>
+          </h3>
 
-          {/* Financial Summary & Actions */}
-          <div className="bg-surface border border-line rounded-2xl p-5 shadow-xs space-y-4">
-            <h3 className="font-extrabold text-sm text-ink font-display pb-3 border-b border-line flex items-center justify-between">
-              <span>Resumen Financiero</span>
-              <span className="text-micro text-ink-subtle font-mono uppercase">Moneda: Soles (PEN)</span>
-            </h3>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between text-ink-muted">
-                <span>Precio de Lista Bruto:</span>
-                <span className="font-mono font-medium text-ink">S/ {grossTotal.toFixed(2)}</span>
-              </div>
-
-              {totalSavings > 0 && (
-                <div className="flex items-center justify-between p-2 rounded-xl bg-success-soft/70 border border-success/20 text-success-fg">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <Sparkles className="w-3.5 h-3.5 text-success-fg shrink-0" />
-                    <span>Ahorro / Descuento Total:</span>
-                  </div>
-                  <span className="font-mono font-extrabold text-xs">
-                    - S/ {totalSavings.toFixed(2)}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between text-ink-muted">
-                <span>Subtotal Neto (Sin Impuesto):</span>
-                <span className="font-mono font-bold text-ink">S/ {subtotal.toFixed(2)}</span>
-              </div>
-              <div className="flex items-center justify-between text-ink-muted">
-                <span>IGV ({igvPercent}%):</span>
-                <span className="font-mono font-bold text-ink">S/ {igv.toFixed(2)}</span>
-              </div>
-              <div className="pt-3 border-t border-line flex items-baseline justify-between text-sm">
-                <div>
-                  <span className="font-extrabold text-ink uppercase block">TOTAL A PAGAR:</span>
-                  {totalSavings > 0 && (
-                    <span className="text-[11px] text-success-fg font-semibold">
-                      ¡Ahorras {globalDiscountPercent.toFixed(1)}% en esta cotización!
-                    </span>
-                  )}
-                </div>
-                <div className="text-right">
-                  <span className="font-black font-mono text-brand-fg text-2xl">
-                    S/ {total.toFixed(2)}
-                  </span>
-                </div>
-              </div>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between text-ink-muted">
+              <span>Precio de Lista Bruto:</span>
+              <span className="font-mono font-medium text-ink">S/ {grossTotal.toFixed(2)}</span>
             </div>
 
-            {/* Error & Success Feedback */}
-            {errorMsg && (
-              <div className="p-3 bg-danger-soft border border-danger/30 text-danger-fg rounded-xl text-xs flex items-start gap-2 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+            {totalSavings > 0 && (
+              <div className="flex items-center justify-between p-2 rounded-xl bg-success-soft/70 border border-success/20 text-success-fg">
+                <span className="font-bold flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  Descuento Aplicado:
+                </span>
+                <span className="font-mono font-extrabold">- S/ {totalSavings.toFixed(2)}</span>
               </div>
             )}
 
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-2">
-              <button
-                type="button"
-                onClick={() => handleSave("Pendiente")}
-                disabled={isSaving || budgetItems.length === 0}
-                className="w-full bg-surface-2 hover:bg-surface-3 text-ink font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 border border-line"
-              >
-                <span>{isSaving ? "Guardando..." : "Guardar Borrador (Pendiente)"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSave("Aceptada")}
-                disabled={isSaving || budgetItems.length === 0}
-                className="w-full bg-brand hover:bg-brand/90 text-brand-contrast font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-brand/30 disabled:opacity-50"
-              >
-                <span>{isSaving ? "Procesando..." : "Aprobar y Emitir (Aceptada)"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+            <div className="flex items-center justify-between text-ink-muted">
+              <span>Subtotal Neto:</span>
+              <span className="font-mono font-bold text-ink">S/ {subtotal.toFixed(2)}</span>
             </div>
+            <div className="flex items-center justify-between text-ink-muted">
+              <span>IGV ({igvPercent}%):</span>
+              <span className="font-mono font-bold text-ink">S/ {igv.toFixed(2)}</span>
+            </div>
+            <div className="pt-2.5 border-t border-line flex items-baseline justify-between">
+              <div>
+                <span className="font-extrabold text-ink text-xs uppercase block">TOTAL COTIZACIÓN:</span>
+                {totalSavings > 0 && (
+                  <span className="text-[11px] text-success-fg font-semibold">
+                    Ahorro {globalDiscountPercent.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+              <span className="font-black font-mono text-brand-fg text-2xl">
+                S/ {total.toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="p-3 bg-danger-soft border border-danger/30 text-danger-fg rounded-xl text-xs flex items-start gap-2 font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleSave("Pendiente")}
+              disabled={isSaving || budgetItems.length === 0}
+              className="w-full bg-surface-2 hover:bg-surface-3 text-ink font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 border border-line"
+            >
+              <span>{isSaving ? "Guardando..." : "Guardar Borrador"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave("Aceptada")}
+              disabled={isSaving || budgetItems.length === 0}
+              className="w-full bg-brand hover:bg-brand/90 text-brand-contrast font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-brand/30 disabled:opacity-50"
+            >
+              <span>{isSaving ? "Procesando..." : "Emitir Cotización"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>
