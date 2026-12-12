@@ -1577,6 +1577,24 @@ async function crearOrdenPicking(connection: any, quoteId: string, branch?: stri
 app.post("/api/quotes", async (req, res) => {
   const quote = req.body;
 
+  if (!quote?.clientName || !String(quote.clientName).trim()) {
+    return res.status(400).json({ error: "La Razón Social o Nombre del cliente es obligatorio." });
+  }
+  if (!quote?.clientAddress || !String(quote.clientAddress).trim()) {
+    return res.status(400).json({ error: "La Dirección de Despacho es obligatoria." });
+  }
+  if (!quote?.clientPhone || !String(quote.clientPhone).trim()) {
+    return res.status(400).json({ error: "El Teléfono / WhatsApp del cliente es obligatorio." });
+  }
+
+  const normalizedPaymentType = quote.paymentType === "Crédito" ? "Crédito" : "Contado";
+  const parsedCreditDays = normalizedPaymentType === "Crédito"
+    ? ([7, 15, 30].includes(Number(quote.creditDays)) ? Number(quote.creditDays) : 15)
+    : null;
+  quote.paymentType = normalizedPaymentType;
+  quote.creditDays = parsedCreditDays;
+  quote.validityDays = 5;
+
   // Asignar serie correlativa por vendedor al guardar (evita saltos si deja borradores abiertos)
   if (!quote.id) {
     let series = typeof quote.quoteSeries === "string" && quote.quoteSeries.trim()
@@ -1642,29 +1660,25 @@ app.post("/api/quotes", async (req, res) => {
       const role = req.body?.advisorRole || null;
       const region = req.body?.region || null;
 
-      const totalBrutoPedido = quote.items.reduce((acc: number, it: any) => {
-        const producto = porSku.get(it.sku);
-        const base = Number(producto?.basePrice ?? it.basePrice ?? it.price ?? 0);
-        return acc + (base * (Number(it.qty) || 1));
-      }, 0);
-
       const desviaciones: Array<{ sku: string; enviado: number; autorizado: number }> = [];
       for (const item of quote.items) {
         const producto = porSku.get(item.sku);
         if (!producto) continue; // SKU no catalogado: no hay politica que aplicar
+        const qtyItem = Number(item.qty) || 1;
+        const montoLineaBruto = Number(producto.basePrice || 0) * qtyItem;
         const ctx: ContextoCalculo = {
           sku: item.sku,
           productName: producto?.name || item.name || null,
           categoriaId: producto?.categoriaId || null,
           basePrice: Number(producto.basePrice || 0),
-          qty: Number(item.qty) || 1,
+          qty: qtyItem,
           metodoPago,
           region,
           role,
           familiaId: producto.familiaId || null,
           subFamiliaId: producto.subFamiliaId || null,
           lineaId: producto.lineaId || null,
-          montoTotalPedido: totalBrutoPedido
+          montoTotalPedido: montoLineaBruto
         };
         const autorizado = calcularPrecioLinea(reglas as ReglaDescuento[], ctx).precioUnitario;
         // Tolerancia de 1 centimo por redondeo de presentacion.
@@ -1691,15 +1705,21 @@ app.post("/api/quotes", async (req, res) => {
       await connection.beginTransaction();
 
       await connection.query(
-        "INSERT INTO quotes (id, clientName, clientDoc, clientPhone, clientAddress, paymentType, validityDays, advisor, total, subtotal, igv, date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO quotes (id, clientName, clientDoc, clientPhone, clientAddress, paymentType, creditDays, validityDays, transportAgencyId, transportAgencyRuc, transportAgencyName, transportAgencyBranch, transportAgencyAddress, advisor, total, subtotal, igv, date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           quote.id,
-          quote.clientName,
-          quote.clientDoc,
-          quote.clientPhone || null,
-          quote.clientAddress || null,
+          quote.clientName.trim(),
+          quote.clientDoc || null,
+          String(quote.clientPhone).trim(),
+          String(quote.clientAddress).trim(),
           quote.paymentType || "Contado",
-          quote.validityDays || 15,
+          quote.creditDays ?? null,
+          5,
+          quote.transportAgencyId || null,
+          quote.transportAgencyRuc || null,
+          quote.transportAgencyName || null,
+          quote.transportAgencyBranch || null,
+          quote.transportAgencyAddress || null,
           quote.advisor,
           quote.total,
           quote.subtotal,
@@ -1765,6 +1785,216 @@ app.put("/api/quotes/:id", async (req, res) => {
   }
 
   res.json({ id, status });
+});
+
+// 5a. TRANSPORT AGENCIES API (Agencias de Transporte y Sucursales)
+app.get("/api/transport-agencies", async (req, res) => {
+  try {
+    const includeInactive = req.query.includeInactive === "1" || req.query.includeInactive === "true";
+    const [agencies]: any = await pool.query(
+      includeInactive
+        ? "SELECT * FROM transport_agencies ORDER BY businessName ASC"
+        : "SELECT * FROM transport_agencies WHERE status = 'Activo' ORDER BY businessName ASC"
+    );
+    const [branches]: any = await pool.query(
+      includeInactive
+        ? "SELECT * FROM transport_agency_branches ORDER BY isDefault DESC, branchName ASC"
+        : "SELECT * FROM transport_agency_branches WHERE status = 'Activo' ORDER BY isDefault DESC, branchName ASC"
+    );
+
+    const formatted = (agencies || []).map((ag: any) => ({
+      id: ag.id,
+      ruc: ag.ruc,
+      businessName: ag.businessName,
+      phone: ag.phone || "",
+      status: ag.status || "Activo",
+      branches: (branches || [])
+        .filter((b: any) => b.agencyId === ag.id)
+        .map((b: any) => ({
+          id: b.id,
+          agencyId: b.agencyId,
+          branchName: b.branchName,
+          address: b.address,
+          department: b.department || "",
+          isDefault: Boolean(b.isDefault),
+          status: b.status || "Activo",
+        })),
+    }));
+    res.json(formatted);
+  } catch (error: any) {
+    console.warn("[TRANSPORT AGENCIES] Error listando agencias:", error?.message);
+    res.status(500).json({ error: "No se pudieron cargar las agencias de transporte." });
+  }
+});
+
+app.post("/api/transport-agencies", async (req, res) => {
+  const { ruc, businessName, phone, branchName, address, department } = req.body || {};
+  const cleanRuc = String(ruc || "").replace(/\D/g, "");
+  if (cleanRuc.length !== 11) {
+    return res.status(400).json({ error: "El RUC de la agencia debe tener exactamente 11 dígitos." });
+  }
+  if (!businessName || !String(businessName).trim()) {
+    return res.status(400).json({ error: "La Razón Social de la agencia es obligatoria." });
+  }
+
+  const agencyId = `AG-${Date.now().toString(36).toUpperCase()}`;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [existing]: any = await conn.query("SELECT id FROM transport_agencies WHERE ruc = ?", [cleanRuc]);
+    if (Array.isArray(existing) && existing.length > 0) {
+      await conn.rollback();
+      return res.status(409).json({ error: `Ya existe una agencia registrada con el RUC ${cleanRuc}.` });
+    }
+
+    await conn.query(
+      "INSERT INTO transport_agencies (id, ruc, businessName, phone, status) VALUES (?, ?, ?, ?, 'Activo')",
+      [agencyId, cleanRuc, String(businessName).trim(), phone ? String(phone).trim() : null]
+    );
+
+    const createdBranches: any[] = [];
+    if (address && String(address).trim()) {
+      const branchId = `SUC-${Date.now().toString(36).toUpperCase()}`;
+      const bName = branchName && String(branchName).trim() ? String(branchName).trim() : "Sede Principal";
+      await conn.query(
+        "INSERT INTO transport_agency_branches (id, agencyId, branchName, address, department, isDefault, status) VALUES (?, ?, ?, ?, ?, 1, 'Activo')",
+        [branchId, agencyId, bName, String(address).trim(), department ? String(department).trim() : null]
+      );
+      createdBranches.push({
+        id: branchId,
+        agencyId,
+        branchName: bName,
+        address: String(address).trim(),
+        department: department ? String(department).trim() : "",
+        isDefault: true,
+        status: "Activo",
+      });
+    }
+
+    await conn.commit();
+    res.status(201).json({
+      id: agencyId,
+      ruc: cleanRuc,
+      businessName: String(businessName).trim(),
+      phone: phone ? String(phone).trim() : "",
+      status: "Activo",
+      branches: createdBranches,
+    });
+  } catch (error: any) {
+    await conn.rollback();
+    console.warn("[TRANSPORT AGENCIES] Error creando agencia:", error?.message);
+    res.status(500).json({ error: "Error al registrar la agencia de transporte." });
+  } finally {
+    conn.release();
+  }
+});
+
+app.put("/api/transport-agencies/:id", async (req, res) => {
+  const { id } = req.params;
+  const { businessName, phone, status } = req.body || {};
+  try {
+    const fields: string[] = [];
+    const values: any[] = [];
+    if (businessName !== undefined) { fields.push("businessName = ?"); values.push(String(businessName).trim()); }
+    if (phone !== undefined) { fields.push("phone = ?"); values.push(phone ? String(phone).trim() : null); }
+    if (status !== undefined) { fields.push("status = ?"); values.push(status); }
+    if (fields.length === 0) return res.status(400).json({ error: "No hay campos para actualizar." });
+    values.push(id);
+    await pool.query(`UPDATE transport_agencies SET ${fields.join(", ")} WHERE id = ?`, values);
+    res.json({ ok: true, id });
+  } catch (error: any) {
+    console.warn("[TRANSPORT AGENCIES] Error actualizando agencia:", error?.message);
+    res.status(500).json({ error: "No se pudo actualizar la agencia." });
+  }
+});
+
+app.post("/api/transport-agencies/:id/branches", async (req, res) => {
+  const { id } = req.params;
+  const { branchName, address, department, isDefault } = req.body || {};
+  if (!branchName || !String(branchName).trim() || !address || !String(address).trim()) {
+    return res.status(400).json({ error: "Nombre de sucursal y dirección son obligatorios." });
+  }
+  const branchId = `SUC-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [existingBranches]: any = await conn.query(
+      "SELECT id FROM transport_agency_branches WHERE agencyId = ? AND status = 'Activo'",
+      [id]
+    );
+    const shouldBeDefault = Boolean(isDefault) || !Array.isArray(existingBranches) || existingBranches.length === 0;
+    if (shouldBeDefault) {
+      await conn.query("UPDATE transport_agency_branches SET isDefault = 0 WHERE agencyId = ?", [id]);
+    }
+    await conn.query(
+      "INSERT INTO transport_agency_branches (id, agencyId, branchName, address, department, isDefault, status) VALUES (?, ?, ?, ?, ?, ?, 'Activo')",
+      [branchId, id, String(branchName).trim(), String(address).trim(), department ? String(department).trim() : null, shouldBeDefault ? 1 : 0]
+    );
+    await conn.commit();
+    res.status(201).json({
+      id: branchId,
+      agencyId: id,
+      branchName: String(branchName).trim(),
+      address: String(address).trim(),
+      department: department ? String(department).trim() : "",
+      isDefault: shouldBeDefault,
+      status: "Activo",
+    });
+  } catch (error: any) {
+    await conn.rollback();
+    console.warn("[TRANSPORT AGENCIES] Error creando sucursal:", error?.message);
+    res.status(500).json({ error: "No se pudo registrar la sucursal." });
+  } finally {
+    conn.release();
+  }
+});
+
+app.put("/api/transport-agencies/:id/branches/:branchId/default", async (req, res) => {
+  const { id, branchId } = req.params;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query("UPDATE transport_agency_branches SET isDefault = 0 WHERE agencyId = ?", [id]);
+    await conn.query("UPDATE transport_agency_branches SET isDefault = 1 WHERE id = ? AND agencyId = ?", [branchId, id]);
+    await conn.commit();
+    res.json({ ok: true, agencyId: id, branchId });
+  } catch (error: any) {
+    await conn.rollback();
+    console.warn("[TRANSPORT AGENCIES] Error marcando sucursal predeterminada:", error?.message);
+    res.status(500).json({ error: "No se pudo actualizar la sucursal predeterminada." });
+  } finally {
+    conn.release();
+  }
+});
+
+app.delete("/api/transport-agencies/:id/branches/:branchId", async (req, res) => {
+  const { id, branchId } = req.params;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [target]: any = await conn.query(
+      "SELECT isDefault FROM transport_agency_branches WHERE id = ? AND agencyId = ?",
+      [branchId, id]
+    );
+    await conn.query("DELETE FROM transport_agency_branches WHERE id = ? AND agencyId = ?", [branchId, id]);
+    if (Array.isArray(target) && target[0]?.isDefault) {
+      const [nextRows]: any = await conn.query(
+        "SELECT id FROM transport_agency_branches WHERE agencyId = ? AND status = 'Activo' ORDER BY createdAt ASC LIMIT 1",
+        [id]
+      );
+      if (Array.isArray(nextRows) && nextRows[0]?.id) {
+        await conn.query("UPDATE transport_agency_branches SET isDefault = 1 WHERE id = ?", [nextRows[0].id]);
+      }
+    }
+    await conn.commit();
+    res.json({ ok: true });
+  } catch (error: any) {
+    await conn.rollback();
+    console.warn("[TRANSPORT AGENCIES] Error eliminando sucursal:", error?.message);
+    res.status(500).json({ error: "No se pudo eliminar la sucursal." });
+  } finally {
+    conn.release();
+  }
 });
 
 // 5b. PICKING & EMPAQUE API

@@ -21,6 +21,7 @@ const SYSTEM_MODULES = [
   { key: "shippingGuides", label: "Guías de Remisión (GRE)", path: "/shipping-guides", icon: FileText, desc: "Emisión de guías de remisión electrónicas del remitente", group: "Operaciones" },
   { key: "kardex", label: "Kárdex Multisede y Traslados", path: "/kardex", icon: Boxes, desc: "Kárdex físico inmutable y traslados de mercadería entre sedes", group: "Operaciones" },
   { key: "quotes", label: "Cotizaciones & Presupuestos", path: "/quotes", icon: FileText, desc: "Carrito de presupuesto comercial y cotizaciones en ruta", group: "Comercial" },
+  { key: "transportAgencies", label: "Agencias de Transporte", path: "/transport-agencies", icon: Package, desc: "Gestión de transportistas, sucursales y direcciones predeterminadas", group: "Operaciones" },
   { key: "billing", label: "Facturación Electrónica SUNAT", path: "/billing", icon: Receipt, desc: "Emisión de facturas y boletas electrónicas UBL 2.1", group: "Finanzas" },
   { key: "telemetry", label: "Check-ins GPS & Visitas", path: "/telemetry", icon: Compass, desc: "Geolocalización de visitas comerciales a clientes", group: "Comercial" },
   { key: "travelBudgets", label: "Caja Chica & Viáticos", path: "/travel-budgets", icon: Wallet, desc: "Fondos fijos de sede, rendición física e importación XML SUNAT", group: "Finanzas" },

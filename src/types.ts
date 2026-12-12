@@ -34,6 +34,7 @@ export interface RolePermission {
     shippingGuides?: boolean;
     kardex?: boolean;
     sync?: boolean;
+    transportAgencies?: boolean;
   };
 }
 
@@ -114,9 +115,35 @@ export interface Quote {
   
   // New fields for billing/credits
   paymentType?: 'Contado' | 'Crédito';
+  creditDays?: number | null;
   creditStatus?: 'Pendiente' | 'Pagado Parcial' | 'Cancelado';
   creditPaidAmount?: number;
   creditDueAmount?: number;
+  // Transport agency snapshot
+  transportAgencyId?: string | null;
+  transportAgencyRuc?: string | null;
+  transportAgencyName?: string | null;
+  transportAgencyBranch?: string | null;
+  transportAgencyAddress?: string | null;
+}
+
+export interface TransportAgencyBranch {
+  id: string;
+  agencyId: string;
+  branchName: string;
+  address: string;
+  department?: string;
+  isDefault: boolean;
+  status: 'Activo' | 'Inactivo';
+}
+
+export interface TransportAgency {
+  id: string;
+  ruc: string;
+  businessName: string;
+  phone?: string;
+  status: 'Activo' | 'Inactivo';
+  branches: TransportAgencyBranch[];
 }
 
 export interface PaymentRecord {

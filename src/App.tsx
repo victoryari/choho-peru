@@ -25,6 +25,7 @@ import { AdminPanel } from "./components/AdminPanel";
 import { AccountsReceivable } from "./components/AccountsReceivable";
 import { TravelBudgets } from "./components/TravelBudgets";
 import { DiscountManager } from "./components/DiscountManager";
+import { TransportAgencies } from "./components/TransportAgencies";
 import { Commissions } from "./components/Commissions";
 import { BillingInvoice, IssuedInvoice } from "./components/BillingInvoice";
 
@@ -1067,6 +1068,16 @@ export default function App() {
                 <Navigate to={defaultRoute} replace />
               )
             } 
+          />
+          <Route
+            path="/transport-agencies"
+            element={
+              userPermissions.transportAgencies ? (
+                <TransportAgencies />
+              ) : (
+                <Navigate to={defaultRoute} replace />
+              )
+            }
           />
           <Route 
             path="/telemetry" 

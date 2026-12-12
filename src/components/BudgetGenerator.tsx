@@ -4,10 +4,10 @@ import {
   AlertTriangle, ShieldCheck, Zap, Plus, ShoppingCart, 
   CreditCard, Calendar, DollarSign, Store, Sparkles, X, ChevronRight,
   Phone, Download, Copy, CheckCheck, MessageCircle, ExternalLink,
-  Percent, Tag
+  Percent, Tag, Truck, MapPin
 } from "lucide-react";
 import { calcularPrecioLinea, ContextoCalculo } from "../utils/discountEngine";
-import { QuoteItem, Quote, Product } from "../types";
+import { QuoteItem, Quote, Product, TransportAgency } from "../types";
 import { useAppStore } from "../store/useAppStore";
 import { 
   generateQuotePDF, 
@@ -64,9 +64,28 @@ export function BudgetGenerator({
   // Commercial conditions
   const [paymentType, setPaymentType] = useState<"Contado" | "Crédito">("Contado");
   const [creditDays, setCreditDays] = useState<number>(15);
-  const [validityDays, setValidityDays] = useState<number>(15);
+  const [validityDays] = useState<number>(5);
   const [currency, setCurrency] = useState<"PEN" | "USD">("PEN");
   const [notes, setNotes] = useState("");
+
+  // Transport Agency states
+  const [transportAgencies, setTransportAgencies] = useState<TransportAgency[]>([]);
+  const [selectedAgencyId, setSelectedAgencyId] = useState<string>("");
+  const [agencyRuc, setAgencyRuc] = useState<string>("");
+  const [agencyName, setAgencyName] = useState<string>("");
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("");
+  const [agencyBranchName, setAgencyBranchName] = useState<string>("");
+  const [agencyAddress, setAgencyAddress] = useState<string>("");
+  const [isSearchingAgency, setIsSearchingAgency] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetch("/api/transport-agencies")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) setTransportAgencies(data);
+      })
+      .catch(() => {});
+  }, []);
 
   // Save & Share states
   const [isSaving, setIsSaving] = useState(false);
@@ -123,31 +142,25 @@ export function BudgetGenerator({
     setIsSearchFocused(false);
   };
 
-  // Real-time calculation of discounts and prices per line based on commercial rules
+  // Real-time calculation of discounts and prices per line based on commercial rules (independiente por producto)
   const lineCalculations = useMemo(() => {
-    // Monto bruto total acumulado del pedido para evaluar escalas comerciales globales
-    const totalBrutoPedido = budgetItems.reduce((acc, item) => {
-      const matchingProd = products.find((p) => p.sku === item.sku);
-      const base = Number(matchingProd?.basePrice ?? item.basePrice ?? item.price ?? 0);
-      return acc + (base * item.qty);
-    }, 0);
-
     return budgetItems.map((item) => {
       const matchingProd = products.find((p) => p.sku === item.sku);
       const basePrice = Number(matchingProd?.basePrice ?? item.basePrice ?? item.price ?? 0);
+      const qtyItem = Number(item.qty) || 1;
       const ctx: ContextoCalculo = {
         sku: item.sku,
         productName: item.name || matchingProd?.name || null,
         categoriaId: matchingProd?.categoriaId || null,
         basePrice,
-        qty: Number(item.qty) || 1,
+        qty: qtyItem,
         metodoPago: paymentType === "Crédito" ? "CREDITO" : "CONTADO",
         region: region || null,
         role: advisorRole || null,
         familiaId: matchingProd?.familia?.id || null,
         subFamiliaId: matchingProd?.subFamilia?.id || null,
         lineaId: matchingProd?.linea?.id || null,
-        montoTotalPedido: totalBrutoPedido,
+        montoTotalPedido: basePrice * qtyItem,
       };
 
       const resultado = calcularPrecioLinea((discountRules || []) as any, ctx);
@@ -212,10 +225,80 @@ export function BudgetGenerator({
     }
   };
 
+  const applyAgencySelection = (agency: TransportAgency) => {
+    setSelectedAgencyId(agency.id);
+    setAgencyRuc(agency.ruc);
+    setAgencyName(agency.businessName);
+    const defaultBranch =
+      agency.branches.find((b) => b.isDefault) || agency.branches[0] || null;
+    if (defaultBranch) {
+      setSelectedBranchId(defaultBranch.id);
+      setAgencyBranchName(defaultBranch.branchName);
+      setAgencyAddress(defaultBranch.address);
+    } else {
+      setSelectedBranchId("");
+      setAgencyBranchName("");
+      setAgencyAddress("");
+    }
+  };
+
+  const handleSelectAgency = (agencyId: string) => {
+    if (!agencyId) {
+      setSelectedAgencyId("");
+      setAgencyRuc("");
+      setAgencyName("");
+      setSelectedBranchId("");
+      setAgencyBranchName("");
+      setAgencyAddress("");
+      return;
+    }
+    const found = transportAgencies.find((a) => a.id === agencyId);
+    if (found) applyAgencySelection(found);
+  };
+
+  const handleAgencyRucLookup = async (rucInput?: string) => {
+    const clean = (rucInput ?? agencyRuc).replace(/\D/g, "");
+    if (clean.length !== 11) return;
+
+    const localMatch = transportAgencies.find((a) => a.ruc === clean);
+    if (localMatch) {
+      applyAgencySelection(localMatch);
+      return;
+    }
+
+    setIsSearchingAgency(true);
+    try {
+      const res = await fetch(`/api/sunat/${clean}`);
+      if (res.ok) {
+        const data = await res.json();
+        const name = data?.businessName || data?.name || "";
+        if (name) {
+          setSelectedAgencyId("");
+          setAgencyName(name);
+          setSelectedBranchId("");
+          setAgencyBranchName("Dirección Fiscal SUNAT");
+          setAgencyAddress(data.address || "");
+        }
+      }
+    } catch {
+      // ignore lookup error
+    } finally {
+      setIsSearchingAgency(false);
+    }
+  };
+
   const handleSave = async (status: "Pendiente" | "Aceptada") => {
     if (budgetItems.length === 0) return;
     if (!clientName.trim()) {
-      alert("Por favor ingrese el nombre del cliente o consulte con RUC/DNI.");
+      alert("Por favor ingrese la Razón Social o Nombre del cliente.");
+      return;
+    }
+    if (!address.trim()) {
+      alert("La Dirección de Despacho es obligatoria.");
+      return;
+    }
+    if (!clientPhone.trim()) {
+      alert("El Teléfono / WhatsApp del cliente es obligatorio.");
       return;
     }
 
@@ -225,8 +308,8 @@ export function BudgetGenerator({
       const quotePayload = {
         clientName: clientName.trim(),
         clientDoc: ruc.trim() || "S/D",
-        clientAddress: address.trim() || undefined,
-        clientPhone: clientPhone.trim() || undefined,
+        clientAddress: address.trim(),
+        clientPhone: clientPhone.trim(),
         advisor: currentUserName,
         total,
         subtotal,
@@ -244,7 +327,13 @@ export function BudgetGenerator({
           discountMessage: l.message
         })),
         paymentType,
-        validityDays,
+        creditDays: paymentType === "Crédito" ? creditDays : null,
+        validityDays: 5,
+        transportAgencyId: selectedAgencyId || null,
+        transportAgencyRuc: agencyRuc.trim() || null,
+        transportAgencyName: agencyName.trim() || null,
+        transportAgencyBranch: agencyBranchName.trim() || null,
+        transportAgencyAddress: agencyAddress.trim() || null,
         quoteSeries: currentUser?.quoteSeries
       };
 
@@ -256,7 +345,13 @@ export function BudgetGenerator({
         clientPhone: clientPhone.trim(),
         clientAddress: address.trim(),
         paymentType,
-        validityDays
+        creditDays: paymentType === "Crédito" ? creditDays : null,
+        validityDays: 5,
+        transportAgencyId: selectedAgencyId || null,
+        transportAgencyRuc: agencyRuc.trim() || null,
+        transportAgencyName: agencyName.trim() || null,
+        transportAgencyBranch: agencyBranchName.trim() || null,
+        transportAgencyAddress: agencyAddress.trim() || null,
       };
 
       setSavedQuoteForShare(completeQuote);
@@ -408,9 +503,10 @@ export function BudgetGenerator({
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div className="sm:col-span-7 space-y-1">
-                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Dirección de Despacho</label>
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Dirección de Despacho *</label>
                 <input
                   type="text"
+                  required
                   placeholder="Av. Principal, Ciudad"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
@@ -419,11 +515,12 @@ export function BudgetGenerator({
               </div>
 
               <div className="sm:col-span-5 space-y-1">
-                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Teléfono / WhatsApp</label>
+                <label className="text-[11px] text-ink-muted font-semibold uppercase block">Teléfono / WhatsApp *</label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-subtle" />
                   <input
                     type="text"
+                    required
                     placeholder="Ej. 987654321"
                     value={clientPhone}
                     onChange={(e) => setClientPhone(e.target.value)}
@@ -431,6 +528,123 @@ export function BudgetGenerator({
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Agencia de Transporte */}
+            <div className="pt-2 border-t border-line/60 space-y-2">
+              <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5 text-brand-fg" />
+                <span>Agencia de Transporte</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div className="sm:col-span-5 space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">Seleccionar Agencia</label>
+                  <select
+                    value={selectedAgencyId}
+                    onChange={(e) => handleSelectAgency(e.target.value)}
+                    className="w-full bg-surface-2 text-xs font-semibold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                  >
+                    <option value="">-- Ninguna / Digitar RUC --</option>
+                    {transportAgencies.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.businessName} ({ag.ruc})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">RUC Agencia</label>
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      maxLength={11}
+                      placeholder="11 dígitos"
+                      value={agencyRuc}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, "");
+                        setAgencyRuc(val);
+                        if (val.length === 11) {
+                          handleAgencyRucLookup(val);
+                        } else if (!val) {
+                          setSelectedAgencyId("");
+                          setAgencyName("");
+                          setSelectedBranchId("");
+                          setAgencyBranchName("");
+                          setAgencyAddress("");
+                        }
+                      }}
+                      className="w-full bg-surface-2 rounded-xl px-2.5 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAgencyRucLookup()}
+                      disabled={isSearchingAgency || agencyRuc.length !== 11}
+                      title="Buscar RUC de Agencia"
+                      className="px-2 py-2 rounded-xl bg-brand/10 text-brand-fg hover:bg-brand/20 text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      {isSearchingAgency ? "..." : <Search className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">Razón Social Agencia</label>
+                  <input
+                    type="text"
+                    placeholder="Razón social transportista"
+                    value={agencyName}
+                    onChange={(e) => setAgencyName(e.target.value)}
+                    className="w-full bg-surface-2 rounded-xl px-3 py-2 text-xs font-medium text-ink focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {(selectedAgencyId || agencyAddress) && (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                  {selectedAgencyId && (() => {
+                    const ag = transportAgencies.find((a) => a.id === selectedAgencyId);
+                    if (!ag || ag.branches.length === 0) return null;
+                    return (
+                      <div className="sm:col-span-5 space-y-1">
+                        <label className="text-[11px] text-ink-muted font-semibold uppercase block">Sucursal Agencia</label>
+                        <select
+                          value={selectedBranchId}
+                          onChange={(e) => {
+                            const br = ag.branches.find((b) => b.id === e.target.value);
+                            if (br) {
+                              setSelectedBranchId(br.id);
+                              setAgencyBranchName(br.branchName);
+                              setAgencyAddress(br.address);
+                            }
+                          }}
+                          className="w-full bg-surface-2 text-xs font-semibold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                        >
+                          {ag.branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.branchName} {b.isDefault ? "(Predeterminada)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
+                  <div className={`${selectedAgencyId ? "sm:col-span-7" : "sm:col-span-12"} space-y-1`}>
+                    <label className="text-[11px] text-ink-muted font-semibold uppercase flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-brand-fg" />
+                      <span>Dirección Sucursal Agencia</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Dirección de entrega en agencia"
+                      value={agencyAddress}
+                      onChange={(e) => setAgencyAddress(e.target.value)}
+                      className="w-full bg-surface-2 rounded-xl px-3 py-2 text-xs text-ink focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {sunatStatus === "success" && (
@@ -489,16 +703,29 @@ export function BudgetGenerator({
                 </select>
               </div>
 
+              {paymentType === "Crédito" && (
+                <div className="space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">Días de Crédito</label>
+                  <select
+                    value={creditDays}
+                    onChange={(e) => setCreditDays(Number(e.target.value))}
+                    className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                  >
+                    <option value={7}>7 Días</option>
+                    <option value={15}>15 Días</option>
+                    <option value={30}>30 Días</option>
+                  </select>
+                </div>
+              )}
+
               <div className="space-y-1">
                 <label className="text-[11px] text-ink-muted font-semibold uppercase block">Validez Oferta</label>
                 <select
                   value={validityDays}
-                  onChange={(e) => setValidityDays(Number(e.target.value))}
-                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                  disabled
+                  className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none opacity-90"
                 >
-                  <option value={7}>7 Días Calendario</option>
-                  <option value={15}>15 Días Calendario</option>
-                  <option value={30}>30 Días Calendario</option>
+                  <option value={5}>5 Días Calendario</option>
                 </select>
               </div>
 

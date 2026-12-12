@@ -282,8 +282,11 @@ export function generateQuotePDF(
   doc.text(quote.advisor || "Asesor Comercial", termsCardX + 22, currentY + 12);
 
   doc.setFont("helvetica", "normal");
-  doc.text(quote.paymentType || "Contado Inmediato", termsCardX + 22, currentY + 17);
-  doc.text(`${quote.validityDays || 15} Días Calendario`, termsCardX + 22, currentY + 22);
+  const paymentDisplay = quote.paymentType === "Crédito"
+    ? `Crédito (${quote.creditDays || 15} días)`
+    : (quote.paymentType || "Contado Inmediato");
+  doc.text(paymentDisplay, termsCardX + 22, currentY + 17);
+  doc.text(`${quote.validityDays || 5} Días Calendario`, termsCardX + 22, currentY + 22);
 
   // Status badge
   const isApproved = quote.status === "Aceptada" || quote.status === "Facturada";
@@ -291,8 +294,30 @@ export function generateQuotePDF(
   doc.setTextColor(isApproved ? 16 : 180, isApproved ? 120 : 83, isApproved ? 60 : 9);
   doc.text(quote.status || "Pendiente", termsCardX + 22, currentY + 27);
 
-  // 5. Tabla de Ítems
-  currentY = 79;
+  // Bloque opcional: Agencia de Transporte
+  if (quote.transportAgencyName) {
+    const agY = 76;
+    doc.setFillColor(fillLightR, fillLightG, fillLightB);
+    doc.setDrawColor(borderR, borderG, borderB);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(marginLeft, agY, contentWidth, 10, 2, 2, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.setTextColor(primaryR, primaryG, primaryB);
+    doc.text("AGENCIA DE TRANSPORTE:", marginLeft + 4, agY + 4.3);
+    doc.setTextColor(textDarkR, textDarkG, textDarkB);
+    const agTitle = `${quote.transportAgencyName}${quote.transportAgencyRuc ? ` (RUC: ${quote.transportAgencyRuc})` : ""}`;
+    doc.text(agTitle.substring(0, 75), marginLeft + 44, agY + 4.3);
+
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(textMutedR, textMutedG, textMutedB);
+    const branchPart = quote.transportAgencyBranch ? `${quote.transportAgencyBranch}: ` : "";
+    const addrPart = quote.transportAgencyAddress || "Dirección no especificada";
+    doc.text(`${branchPart}${addrPart}`.substring(0, 95), marginLeft + 4, agY + 8.3);
+    currentY = 89;
+  } else {
+    currentY = 79;
+  }
   const colX = {
     num: marginLeft + 2,      // 16
     sku: marginLeft + 10,     // 24

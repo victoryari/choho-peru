@@ -3,7 +3,7 @@ import { User, Product, Quote, QuoteItem, Telemetry, TravelExpense, RolePermissi
 
 export const getUserPermissions = (user: User | null, rolesList: RolePermission[] = []) => {
   if (!user) {
-    return { dashboard: false, catalog: true, inventory: false, quotes: false, maintenance: false, telemetry: false, expenses: false, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: false, admin: false, picking: false, shippingGuides: false, kardex: false };
+    return { dashboard: false, catalog: true, inventory: false, quotes: false, maintenance: false, telemetry: false, expenses: false, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: false, admin: false, picking: false, shippingGuides: false, kardex: false, transportAgencies: false };
   }
   const roleLower = (user.role || "").trim().toLowerCase();
   
@@ -30,27 +30,28 @@ export const getUserPermissions = (user: User | null, rolesList: RolePermission[
         // Roles guardados antes de existir estos permisos heredan del acceso a inventario.
         picking: p.picking ?? p.inventory ?? false,
         shippingGuides: p.shippingGuides ?? p.picking ?? p.inventory ?? false,
-        kardex: p.kardex ?? p.inventory ?? false
+        kardex: p.kardex ?? p.inventory ?? false,
+        transportAgencies: p.transportAgencies ?? (p.quotes || p.shippingGuides || p.admin || false)
       };
     }
   }
 
   if (roleLower === "admin general" || roleLower.includes("admin") || roleLower.includes("gerencia")) {
-    return { dashboard: true, catalog: true, inventory: true, quotes: true, maintenance: true, telemetry: true, expenses: true, travelBudgets: true, purchases: true, receivables: true, discounts: true, commissions: true, sync: true, admin: true, billing: true, picking: true, shippingGuides: true, kardex: true };
+    return { dashboard: true, catalog: true, inventory: true, quotes: true, maintenance: true, telemetry: true, expenses: true, travelBudgets: true, purchases: true, receivables: true, discounts: true, commissions: true, sync: true, admin: true, billing: true, picking: true, shippingGuides: true, kardex: true, transportAgencies: true };
   }
   if (roleLower.includes("contab")) {
-    return { dashboard: false, catalog: false, inventory: false, quotes: true, maintenance: false, telemetry: false, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: false, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false, kardex: false };
+    return { dashboard: false, catalog: false, inventory: false, quotes: true, maintenance: false, telemetry: false, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: false, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false, kardex: false, transportAgencies: false };
   }
   if (roleLower === "jefe de finanzas" || roleLower.includes("finanza")) {
-    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: true, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false };
+    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: true, purchases: false, receivables: true, discounts: true, commissions: true, sync: true, admin: false, billing: true, picking: false, shippingGuides: false, transportAgencies: true };
   }
   if (roleLower === "jefe de almacén" || roleLower.includes("almacen") || roleLower.includes("logística")) {
-    return { dashboard: false, catalog: true, inventory: true, quotes: false, maintenance: true, telemetry: false, expenses: false, travelBudgets: false, purchases: true, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: true, shippingGuides: true, kardex: true };
+    return { dashboard: false, catalog: true, inventory: true, quotes: false, maintenance: true, telemetry: false, expenses: false, travelBudgets: false, purchases: true, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: true, shippingGuides: true, kardex: true, transportAgencies: true };
   }
   if (roleLower === "ventas" || roleLower.includes("ventas") || roleLower.includes("comercial") || roleLower.includes("asesor")) {
-    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: false, shippingGuides: false };
+    return { dashboard: true, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: false, shippingGuides: false, transportAgencies: true };
   }
-  return { dashboard: false, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: false, shippingGuides: false };
+  return { dashboard: false, catalog: true, inventory: false, quotes: true, maintenance: false, telemetry: true, expenses: true, travelBudgets: false, purchases: false, receivables: false, discounts: false, commissions: false, sync: true, admin: false, billing: false, picking: false, shippingGuides: false, transportAgencies: true };
 };
 
 /**

@@ -124,6 +124,7 @@ export function Layout({ children }: LayoutProps) {
       case "/kardex": return "Kárdex Físico Multisede & Transferencias";
       case "/cart": return "Generador de Presupuestos Comercial";
       case "/quotes": return "Historial de Cotizaciones Campo";
+      case "/transport-agencies": return "Agencias de Transporte & Sucursales";
       case "/billing": return "Facturación Electrónica SUNAT";
       case "/telemetry": return "Geolocalización & Visitas de Campo";
       case "/travel-budgets": return "Caja Chica & Viáticos";
@@ -466,6 +467,22 @@ export function Layout({ children }: LayoutProps) {
                   >
                     <Tags className="w-4 h-4 shrink-0" />
                     {!isSidebarCollapsed && <span className="truncate">Reglas de Descuento</span>}
+                  </Link>
+                )}
+                {userPermissions.transportAgencies && (
+                  <Link
+                    to="/transport-agencies"
+                    title={isSidebarCollapsed ? "Agencias de Transporte" : undefined}
+                    className={`relative w-full rounded-xl text-xs font-semibold flex items-center transition-all cursor-pointer ${
+                      isSidebarCollapsed ? "justify-center p-2.5 h-10" : "px-3 py-2 gap-3"
+                    } ${
+                      isActive("/transport-agencies")
+                        ? "bg-brand text-brand-contrast shadow-sm shadow-brand/20 font-bold"
+                        : "text-ink-muted hover:bg-surface hover:text-ink"
+                    }`}
+                  >
+                    <Truck className="w-4 h-4 shrink-0" />
+                    {!isSidebarCollapsed && <span className="truncate">Agencias de Transporte</span>}
                   </Link>
                 )}
                 {userPermissions.commissions && (
@@ -820,6 +837,11 @@ export function Layout({ children }: LayoutProps) {
                   {userPermissions.discounts && (
                     <Link to="/discounts" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
                       <Tags className="w-5 h-5" /> <span className="text-sm font-semibold">Reglas de Descuento</span>
+                    </Link>
+                  )}
+                  {userPermissions.transportAgencies && (
+                    <Link to="/transport-agencies" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 px-3 py-2 text-ink-muted hover:text-ink rounded-xl hover:bg-surface transition-colors">
+                      <Truck className="w-5 h-5" /> <span className="text-sm font-semibold">Agencias de Transporte</span>
                     </Link>
                   )}
                   {userPermissions.commissions && (

@@ -477,6 +477,65 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )`,
     silencioso: true
+  },
+  // --- Agencias de Transporte, Sucursales y campos extendidos en Cotizaciones ---
+  {
+    nombre: "transport_agencies",
+    sql: `CREATE TABLE IF NOT EXISTS transport_agencies (
+      id VARCHAR(64) PRIMARY KEY,
+      ruc VARCHAR(20) NOT NULL UNIQUE,
+      businessName VARCHAR(255) NOT NULL,
+      phone VARCHAR(50) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'Activo',
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    silencioso: true
+  },
+  {
+    nombre: "transport_agency_branches",
+    sql: `CREATE TABLE IF NOT EXISTS transport_agency_branches (
+      id VARCHAR(64) PRIMARY KEY,
+      agencyId VARCHAR(64) NOT NULL,
+      branchName VARCHAR(150) NOT NULL,
+      address TEXT NOT NULL,
+      department VARCHAR(100) NULL,
+      isDefault TINYINT(1) NOT NULL DEFAULT 0,
+      status VARCHAR(20) NOT NULL DEFAULT 'Activo',
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_transport_agency_branch FOREIGN KEY (agencyId) REFERENCES transport_agencies(id) ON DELETE CASCADE
+    )`,
+    silencioso: true
+  },
+  {
+    nombre: "quotes.creditDays",
+    sql: "ALTER TABLE quotes ADD COLUMN creditDays INT NULL",
+    silencioso: true
+  },
+  {
+    nombre: "quotes.transportAgencyId",
+    sql: "ALTER TABLE quotes ADD COLUMN transportAgencyId VARCHAR(64) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "quotes.transportAgencyRuc",
+    sql: "ALTER TABLE quotes ADD COLUMN transportAgencyRuc VARCHAR(20) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "quotes.transportAgencyName",
+    sql: "ALTER TABLE quotes ADD COLUMN transportAgencyName VARCHAR(255) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "quotes.transportAgencyBranch",
+    sql: "ALTER TABLE quotes ADD COLUMN transportAgencyBranch VARCHAR(150) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "quotes.transportAgencyAddress",
+    sql: "ALTER TABLE quotes ADD COLUMN transportAgencyAddress TEXT NULL",
+    silencioso: true
   }
 ];
 
