@@ -179,12 +179,11 @@ export function generateViaticosLiquidationPDF(params: {
   ];
 
   const drawTableHeader = (cy: number) => {
-    const headerH = 10;
-    doc.setFillColor(217, 234, 211);
+    const headerH = 11;
     doc.setDrawColor(60, 60, 60);
+    doc.setLineWidth(0.2);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(7.2);
-    doc.setTextColor(15, 23, 42);
 
     // Sub-cabecera superior "Importe de gastos" sobre las 4 columnas de gasto
     const amtStartX = margin + cols.slice(0, 7).reduce((s, c) => s + c.w, 0);
@@ -195,14 +194,25 @@ export function generateViaticosLiquidationPDF(params: {
       const col = cols[i];
       if (i >= 7 && i <= 10) {
         if (i === 7) {
-          doc.rect(amtStartX, cy, amtTotalW, 4.5, "FD");
-          doc.text("Importe de gastos", amtStartX + amtTotalW / 2, cy + 3.2, { align: "center" });
+          doc.setFillColor(217, 234, 211);
+          doc.rect(amtStartX, cy, amtTotalW, 5, "FD");
+          doc.setTextColor(15, 23, 42);
+          doc.text("Importe de gastos", amtStartX + amtTotalW / 2, cy + 3.5, { align: "center" });
         }
-        doc.rect(cx, cy + 4.5, col.w, headerH - 4.5, "FD");
-        doc.text(col.label, cx + col.w / 2, cy + 8.3, { align: "center", maxWidth: col.w - 1.5 });
+        doc.setFillColor(217, 234, 211);
+        doc.rect(cx, cy + 5, col.w, headerH - 5, "FD");
+        doc.setTextColor(15, 23, 42);
+        doc.text(col.label, cx + col.w / 2, cy + 8.8, { align: "center" });
       } else {
+        doc.setFillColor(217, 234, 211);
         doc.rect(cx, cy, col.w, headerH, "FD");
-        doc.text(col.label, cx + col.w / 2, cy + headerH / 2 + 1, { align: "center", maxWidth: col.w - 1.5 });
+        doc.setTextColor(15, 23, 42);
+        const lines = doc.splitTextToSize(col.label, col.w - 2) as string[];
+        const lineStep = 3.2;
+        const startTextY = cy + (headerH - lines.length * lineStep) / 2 + 2.4;
+        lines.forEach((ln, li) => {
+          doc.text(ln, cx + col.w / 2, startTextY + li * lineStep, { align: "center" });
+        });
       }
       cx += col.w;
     }
@@ -223,18 +233,11 @@ export function generateViaticosLiquidationPDF(params: {
   let sumOtros = 0;
   let sumMobilityPlan = 0;
 
-  const dataRowH = 5.4;
+  const lineStep = 3.1;
   let prevDate = "";
 
   for (let idx = 0; idx < validExpenses.length; idx++) {
     const exp = validExpenses[idx];
-    if (y + dataRowH > pageHeight - 45) {
-      doc.addPage();
-      y = 14;
-      y = drawTableHeader(y);
-      prevDate = "";
-    }
-
     const amt = Number(exp.amount || 0);
     const isMobility = Boolean(exp.isMobilityPlan || (exp.category === "Otros" && /pasaje|movilidad|taxi|moto/i.test(exp.notes || "")));
     const isSinFactura = exp.category === "Otros" || exp.series === "S/N";
@@ -279,19 +282,32 @@ export function generateViaticosLiquidationPDF(params: {
       docNum,
       provider,
       desc,
-      cTransp > 0 ? `S/.  ${formatMoney(cTransp)}` : "",
-      cAlim > 0 ? `S/.  ${formatMoney(cAlim)}` : "",
-      cHosp > 0 ? `S/.  ${formatMoney(cHosp)}` : "",
-      cOtros > 0 ? `S/.  ${formatMoney(cOtros)}` : "",
-      isNewDay ? `S/.  ${formatMoney(daySum)}` : "",
+      cTransp > 0 ? `S/. ${formatMoney(cTransp)}` : "",
+      cAlim > 0 ? `S/. ${formatMoney(cAlim)}` : "",
+      cHosp > 0 ? `S/. ${formatMoney(cHosp)}` : "",
+      cOtros > 0 ? `S/. ${formatMoney(cOtros)}` : "",
+      isNewDay ? `S/. ${formatMoney(daySum)}` : "",
     ];
 
-    let cx = margin;
     doc.setFontSize(6.8);
+    const wrappedCells = values.map((val, c) =>
+      val ? (doc.splitTextToSize(val, cols[c].w - 2.4) as string[]) : []
+    );
+    const maxLines = Math.max(1, ...wrappedCells.map((lines) => lines.length));
+    const dynamicRowH = Math.max(5.8, maxLines * lineStep + 2.4);
+
+    if (y + dynamicRowH > pageHeight - 45) {
+      doc.addPage();
+      y = 14;
+      y = drawTableHeader(y);
+      prevDate = exp.date;
+    }
+
+    let cx = margin;
     for (let c = 0; c < cols.length; c++) {
       const col = cols[c];
       doc.setDrawColor(90, 90, 90);
-      doc.rect(cx, y, col.w, dataRowH, "S");
+      doc.rect(cx, y, col.w, dynamicRowH, "S");
 
       if (isSinFactura && (c === 4 || c === 6 || (c >= 7 && c <= 10))) {
         doc.setTextColor(185, 28, 28);
@@ -300,20 +316,22 @@ export function generateViaticosLiquidationPDF(params: {
       }
       doc.setFont("helvetica", c === 11 && isNewDay ? "bold" : "normal");
 
-      const val = values[c];
-      if (val) {
+      const lines = wrappedCells[c];
+      if (lines.length > 0) {
         const isRight = c >= 7;
         const isCenter = c === 0 || c === 4;
         const tx = isRight ? cx + col.w - 1.2 : isCenter ? cx + col.w / 2 : cx + 1.2;
-        doc.text(val, tx, y + 3.8, {
-          align: isRight ? "right" : isCenter ? "center" : "left",
-          maxWidth: col.w - 2.2,
+        const startTextY = y + (dynamicRowH - lines.length * lineStep) / 2 + 2.3;
+        lines.forEach((ln, li) => {
+          doc.text(ln, tx, startTextY + li * lineStep, {
+            align: isRight ? "right" : isCenter ? "center" : "left",
+          });
         });
       }
       cx += col.w;
     }
 
-    y += dataRowH;
+    y += dynamicRowH;
   }
 
   if (validExpenses.length === 0) {
