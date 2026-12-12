@@ -3043,6 +3043,70 @@ app.put("/api/departments/:id", async (req, res) => {
   res.json({ id, status, name });
 });
 
+// ZONAS DE VENTA API
+const inMemorySalesZones: Array<{ id: string; name: string; status: "ACTIVE" | "INACTIVE" }> = [
+  { id: "ZN-LIMA", name: "Zona - Lima", status: "ACTIVE" },
+  { id: "ZN-PROV-METAS", name: "Provincia - Con Metas", status: "ACTIVE" },
+  { id: "ZN-PROV-1ERA", name: "Provincia - Desde 1era Venta", status: "ACTIVE" }
+];
+
+app.get("/api/sales-zones", async (req, res) => {
+  try {
+    const [rows]: any = await pool.query("SELECT * FROM sales_zones ORDER BY name ASC");
+    if (rows && rows.length > 0) {
+      inMemorySalesZones.length = 0;
+      inMemorySalesZones.push(...rows);
+      return res.json(rows);
+    }
+  } catch (error) {
+    console.warn("[SALES ZONES] Error consultando MySQL:", error);
+  }
+  res.json(inMemorySalesZones);
+});
+
+app.post("/api/sales-zones", async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) return res.status(400).json({ error: "El nombre de la zona de venta es obligatorio." });
+  const id = `ZN-${Date.now()}`;
+  try {
+    await pool.query("INSERT INTO sales_zones (id, name, status) VALUES (?, ?, 'ACTIVE')", [id, name]);
+  } catch (error: any) {
+    console.warn("[SALES ZONES] Error guardando zona en MySQL:", error?.message);
+    if (error?.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "Ya existe una zona de venta con ese nombre." });
+    }
+  }
+  const newZone = { id, name, status: "ACTIVE" as const };
+  inMemorySalesZones.push(newZone);
+  res.status(201).json(newZone);
+});
+
+app.put("/api/sales-zones/:id", async (req, res) => {
+  const { id } = req.params;
+  const { status, name } = req.body || {};
+  try {
+    const updates: string[] = [];
+    const values: any[] = [];
+    if (status) { updates.push("status = ?"); values.push(status); }
+    if (name && String(name).trim()) { updates.push("name = ?"); values.push(String(name).trim()); }
+    if (updates.length > 0) {
+      values.push(id);
+      await pool.query(`UPDATE sales_zones SET ${updates.join(", ")} WHERE id = ?`, values);
+    }
+  } catch (error: any) {
+    console.warn("[SALES ZONES] Error actualizando zona en MySQL:", error?.message);
+  }
+  const idx = inMemorySalesZones.findIndex((z) => z.id === id);
+  if (idx !== -1) {
+    inMemorySalesZones[idx] = {
+      ...inMemorySalesZones[idx],
+      ...(status ? { status } : {}),
+      ...(name && String(name).trim() ? { name: String(name).trim() } : {})
+    };
+  }
+  res.json({ id, status, name });
+});
+
 // 10. INVOICES API (Persistent CRUD)
 app.get("/api/invoices", async (req, res) => {
   try {

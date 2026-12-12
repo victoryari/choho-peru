@@ -6,7 +6,7 @@ export interface User {
   status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
   branch: string;
   department: string;
-  salesZone?: 'Zona - Lima' | 'Provincia - Con Metas' | 'Provincia - Desde 1era Venta';
+  salesZone?: SalesZone;
   quoteSeries?: string;
   dni?: string;
 }
@@ -42,6 +42,12 @@ export interface BranchItem {
   id: string;
   name: string;
   status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
+}
+
+export interface SalesZoneItem {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'INACTIVE';
 }
 
 export interface DepartmentItem {
@@ -329,7 +335,7 @@ export interface PrecioAutorizado {
   linea?: string | null;
 }
 
-export type SalesZone = 'Zona - Lima' | 'Provincia - Con Metas' | 'Provincia - Desde 1era Venta';
+export type SalesZone = string;
 export type CalculationType = 'Por Condición' | 'Por Producto' | 'Periodo Vacacional';
 
 export interface Commission {

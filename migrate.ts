@@ -536,6 +536,16 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
     nombre: "quotes.transportAgencyAddress",
     sql: "ALTER TABLE quotes ADD COLUMN transportAgencyAddress TEXT NULL",
     silencioso: true
+  },
+  {
+    nombre: "sales_zones",
+    sql: `CREATE TABLE IF NOT EXISTS sales_zones (
+      id VARCHAR(50) PRIMARY KEY,
+      name VARCHAR(150) NOT NULL UNIQUE,
+      status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    silencioso: true
   }
 ];
 
@@ -685,6 +695,25 @@ export async function runMigrations(conn: Queryable) {
     }
   } catch (err: any) {
     console.warn("[MIGRATION] Error inicializando company_bank_accounts:", err?.message);
+  }
+
+  // Sembrar zonas de venta por defecto si la tabla está vacía
+  try {
+    const [zoneRows]: any = await conn.query("SELECT COUNT(*) as count FROM sales_zones");
+    const zoneCount = Array.isArray(zoneRows) && zoneRows[0] ? Number(zoneRows[0].count) : 0;
+    if (zoneCount === 0) {
+      const defaultZones = [
+        ["ZN-LIMA", "Zona - Lima", "ACTIVE"],
+        ["ZN-PROV-METAS", "Provincia - Con Metas", "ACTIVE"],
+        ["ZN-PROV-1ERA", "Provincia - Desde 1era Venta", "ACTIVE"]
+      ];
+      for (const z of defaultZones) {
+        await conn.query("INSERT INTO sales_zones (id, name, status) VALUES (?, ?, ?)", z);
+      }
+      console.log("[MIGRATION] Zonas de venta inicializadas por defecto");
+    }
+  } catch (err: any) {
+    console.warn("[MIGRATION] Error inicializando sales_zones:", err?.message);
   }
 
   console.log("[MIGRATION] Esquema actualizado a la version actual");

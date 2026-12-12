@@ -5,9 +5,9 @@ import {
   ShieldCheck, X, Building2, GitBranch, KeyRound, Copy, RefreshCw, Lock, Network, 
   ChevronRight, LayoutDashboard, ShoppingBag, Boxes, FileText, Receipt, Compass, 
   Wallet, DollarSign, Tags, TrendingUp, Cloud, ArrowUpRight, Layers,
-  Upload, Image, Landmark, Trash2, Percent, Sliders, RotateCcw, Eye, EyeOff
+  Upload, Image, Landmark, Trash2, Percent, Sliders, RotateCcw, Eye, EyeOff, MapPin
 } from "lucide-react";
-import { User, Product, RolePermission, BranchItem, DepartmentItem, Categoria, BankAccount, CompanySettings } from "../types";
+import { User, Product, RolePermission, BranchItem, DepartmentItem, SalesZoneItem, Categoria, BankAccount, CompanySettings } from "../types";
 import { useAppStore } from "../store/useAppStore";
 import { ChohoLogo } from "./ChohoLogo";
 import { construirArbol, etiquetaClasificacion } from "../utils/categorias";
@@ -174,7 +174,7 @@ export function AdminPanel({
   onRolesUpdated
 }: AdminPanelProps) {
   // Tabs within admin panel
-  const [adminTab, setAdminTab] = useState<"users" | "roles" | "structure" | "company" | "categorias" | "products" | "smtp">("users");
+  const [adminTab, setAdminTab] = useState<"users" | "roles" | "structure" | "zones" | "company" | "categorias" | "products" | "smtp">("users");
 
   // Company Settings & Financial Parameters
   const { companySettings, setCompanySettings } = useAppStore();
@@ -319,6 +319,7 @@ export function AdminPanel({
   const [rolesList, setRolesList] = useState<RolePermission[]>([]);
   const [departmentsList, setDepartmentsList] = useState<DepartmentItem[]>([]);
   const [branchesList, setBranchesList] = useState<BranchItem[]>([]);
+  const [salesZonesList, setSalesZonesList] = useState<SalesZoneItem[]>([]);
 
   // Taxonomia de catalogo
   const [nuevaCategoriaNombre, setNuevaCategoriaNombre] = useState("");
@@ -462,12 +463,23 @@ export function AdminPanel({
       .then(res => res.json())
       .then(data => { if (Array.isArray(data)) setDepartmentsList(data); })
       .catch(e => console.error(e));
+
+    fetch("/api/sales-zones")
+      .then(res => res.json())
+      .then(data => { if (Array.isArray(data)) setSalesZonesList(data); })
+      .catch(e => console.error(e));
   }, []);
 
   // New Department & Branch State
   const [newDepartmentName, setNewDepartmentName] = useState("");
   const [newBranchName, setNewBranchName] = useState("");
   const [structureMsg, setStructureMsg] = useState("");
+
+  // Sales Zones State
+  const [newSalesZoneName, setNewSalesZoneName] = useState("");
+  const [salesZoneMsg, setSalesZoneMsg] = useState("");
+  const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
+  const [editingZoneName, setEditingZoneName] = useState("");
 
   // Add User State
   const [newUserName, setNewUserName] = useState("");
@@ -973,6 +985,64 @@ export function AdminPanel({
     } catch (err) {}
   };
 
+  const handleAddSalesZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newSalesZoneName.trim();
+    if (!name) return;
+    if (salesZonesList.some(z => (z.name || "").toLowerCase() === name.toLowerCase())) {
+      setSalesZoneMsg("Ya existe una zona de venta con ese nombre.");
+      setTimeout(() => setSalesZoneMsg(""), 2500);
+      return;
+    }
+    try {
+      const res = await fetch("/api/sales-zones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSalesZoneMsg(data?.error || "Error al crear zona de venta.");
+        return;
+      }
+      setSalesZonesList(prev => [...prev, data]);
+      setNewSalesZoneName("");
+      setSalesZoneMsg("¡Zona de venta creada correctamente!");
+      setTimeout(() => setSalesZoneMsg(""), 2500);
+    } catch {
+      setSalesZoneMsg("Error de conexión al crear zona de venta.");
+    }
+  };
+
+  const handleToggleSalesZoneStatus = async (zone: SalesZoneItem) => {
+    const nextStatus = zone.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setSalesZonesList(prev => prev.map(z => z.id === zone.id ? { ...z, status: nextStatus } : z));
+    try {
+      await fetch(`/api/sales-zones/${zone.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus })
+      });
+    } catch {}
+  };
+
+  const handleSaveSalesZoneEdit = async (zoneId: string) => {
+    const name = editingZoneName.trim();
+    if (!name) return;
+    setSalesZonesList(prev => prev.map(z => z.id === zoneId ? { ...z, name } : z));
+    setEditingZoneId(null);
+    setEditingZoneName("");
+    try {
+      await fetch(`/api/sales-zones/${zoneId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      setSalesZoneMsg("Zona de venta actualizada.");
+      setTimeout(() => setSalesZoneMsg(""), 2500);
+    } catch {}
+  };
+
   const handleSelectProduct = (product: Product) => {
     setSelectedProductSku(product.sku);
     setEditingStock(product.stock);
@@ -1057,6 +1127,16 @@ export function AdminPanel({
           >
             <Building2 className="w-3.5 h-3.5" />
             <span>Sedes & Deptos</span>
+          </button>
+
+          <button type="button"
+            onClick={() => setAdminTab("zones")}
+            className={`flex-1 lg:flex-none px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              adminTab === "zones" ? "bg-brand text-brand-contrast shadow-md shadow-brand/30" : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Zonas de Venta</span>
           </button>
 
           <button type="button"
@@ -1310,12 +1390,19 @@ export function AdminPanel({
                     <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas (Comisiones)</label>
                     <select
                       value={newUserSalesZone}
-                      onChange={(e) => setNewUserSalesZone(e.target.value as any)}
+                      onChange={(e) => setNewUserSalesZone(e.target.value)}
                       className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
                     >
-                      <option value="Zona - Lima">Zona - Lima</option>
-                      <option value="Provincia - Con Metas">Provincia - Con Metas</option>
-                      <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
+                      {(salesZonesList.filter(z => z.status !== "INACTIVE").length > 0
+                        ? salesZonesList.filter(z => z.status !== "INACTIVE")
+                        : [
+                            { id: "ZN-LIMA", name: "Zona - Lima", status: "ACTIVE" },
+                            { id: "ZN-PROV-METAS", name: "Provincia - Con Metas", status: "ACTIVE" },
+                            { id: "ZN-PROV-1ERA", name: "Provincia - Desde 1era Venta", status: "ACTIVE" }
+                          ]
+                      ).map(z => (
+                        <option key={z.id} value={z.name}>{z.name}</option>
+                      ))}
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -1758,6 +1845,117 @@ export function AdminPanel({
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ZONAS DE VENTA */}
+      {adminTab === "zones" && (
+        <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-line">
+            <div>
+              <h4 className="font-extrabold text-sm text-ink font-display flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-brand-fg" />
+                Gestión de Zonas de Venta ({salesZonesList.length})
+              </h4>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Configure las zonas comerciales asignables a los asesores de ventas y sus comisiones.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddSalesZone} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              placeholder="Nombre de nueva zona de venta (ej. Zona Norte - Trujillo)"
+              value={newSalesZoneName}
+              onChange={(e) => setNewSalesZoneName(e.target.value)}
+              className="flex-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-brand text-brand-contrast hover:bg-brand-hover text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Crear</span>
+            </button>
+          </form>
+
+          {salesZoneMsg && (
+            <div className="p-2.5 bg-success-soft border border-success/30 text-success-fg rounded-xl text-xs font-semibold">
+              {salesZoneMsg}
+            </div>
+          )}
+
+          <div className="space-y-2 pt-2">
+            {salesZonesList.map((zone) => (
+              <div
+                key={zone.id}
+                className="p-3 bg-surface-2 border border-line rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:border-line-strong transition-all"
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${zone.status === "ACTIVE" ? "bg-brand" : "bg-danger"}`} />
+                  {editingZoneId === zone.id ? (
+                    <div className="flex items-center gap-2 flex-1">
+                      <input
+                        type="text"
+                        value={editingZoneName}
+                        onChange={(e) => setEditingZoneName(e.target.value)}
+                        className="flex-1 bg-surface border border-brand/40 rounded-lg px-2.5 py-1 text-xs font-semibold text-ink focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSalesZoneEdit(zone.id)}
+                        className="px-2.5 py-1 rounded-lg bg-brand text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Guardar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setEditingZoneId(null); setEditingZoneName(""); }}
+                        className="px-2.5 py-1 rounded-lg bg-surface text-ink-muted text-[11px] font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-xs font-bold text-ink truncate">{zone.name}</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      zone.status === "ACTIVE"
+                        ? "bg-success-soft text-success-fg border border-success/30"
+                        : "bg-surface text-ink-muted border border-line"
+                    }`}
+                  >
+                    {zone.status === "ACTIVE" ? "Activa" : "Inactiva"}
+                  </span>
+                  {editingZoneId !== zone.id && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingZoneId(zone.id); setEditingZoneName(zone.name); }}
+                      className="p-1.5 rounded-xl border border-line bg-surface hover:bg-surface-3 text-ink-muted text-xs flex items-center gap-1 font-semibold cursor-pointer"
+                      title="Editar nombre"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSalesZoneStatus(zone)}
+                    className="p-1.5 rounded-xl border border-danger/30 text-danger-fg hover:bg-danger-soft text-xs transition-all cursor-pointer flex items-center gap-1 font-semibold"
+                    title={zone.status === "ACTIVE" ? "Desactivar Zona" : "Activar Zona"}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>{zone.status === "ACTIVE" ? "Desactivar" : "Activar"}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -2244,12 +2442,22 @@ export function AdminPanel({
                     <label className="text-xs text-brand-fg uppercase font-bold block">Zona de Ventas / Comisión</label>
                     <select
                       value={editUserSalesZone}
-                      onChange={(e) => setEditUserSalesZone(e.target.value as any)}
+                      onChange={(e) => setEditUserSalesZone(e.target.value)}
                       className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-bold text-ink focus-visible:outline-none"
                     >
-                      <option value="Zona - Lima">Zona - Lima</option>
-                      <option value="Provincia - Con Metas">Provincia - Con Metas</option>
-                      <option value="Provincia - Desde 1era Venta">Provincia - Desde 1era Venta</option>
+                      {(salesZonesList.filter(z => z.status !== "INACTIVE").length > 0
+                        ? salesZonesList.filter(z => z.status !== "INACTIVE")
+                        : [
+                            { id: "ZN-LIMA", name: "Zona - Lima", status: "ACTIVE" },
+                            { id: "ZN-PROV-METAS", name: "Provincia - Con Metas", status: "ACTIVE" },
+                            { id: "ZN-PROV-1ERA", name: "Provincia - Desde 1era Venta", status: "ACTIVE" }
+                          ]
+                      ).map(z => (
+                        <option key={z.id} value={z.name}>{z.name}</option>
+                      ))}
+                      {editUserSalesZone && !salesZonesList.some(z => z.name === editUserSalesZone) && (
+                        <option value={editUserSalesZone}>{editUserSalesZone}</option>
+                      )}
                     </select>
                   </div>
                   <div className="space-y-1">
