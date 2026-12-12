@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
   branch VARCHAR(100) DEFAULT 'Sede Lima',
   department VARCHAR(100) DEFAULT 'Ventas',
   sales_zone VARCHAR(100) DEFAULT 'Zona - Lima',
-  quote_series VARCHAR(20) NULL
+  quote_series VARCHAR(20) NULL,
+  dni VARCHAR(20) NULL
 );
 
 -- Taxonomia de catalogo: Familia (nivel 1) > Sub-familia (nivel 2) > Linea (nivel 3).
@@ -98,7 +99,10 @@ CREATE TABLE IF NOT EXISTS expenses (
   department VARCHAR(100) NULL,
   province VARCHAR(100) NULL,
   district VARCHAR(100) NULL,
-  registeredAt VARCHAR(30) NULL
+  registeredAt VARCHAR(30) NULL,
+  originLocation VARCHAR(150) NULL,
+  destinationLocation VARCHAR(150) NULL,
+  isMobilityPlan TINYINT(1) DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS telemetry (

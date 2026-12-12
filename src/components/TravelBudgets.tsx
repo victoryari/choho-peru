@@ -10,6 +10,7 @@ import { TravelBudget, TravelExpense, PettyCashExpense, PettyCashFund } from '..
 import { parseSunatInvoiceXml, ParsedSunatInvoice } from '../utils/sunatXmlParser';
 import { formatExpenseLocation } from '../utils/ubigeoPeru';
 import { useAppStore } from '../store/useAppStore';
+import { generateViaticosLiquidationPDF } from '../utils/viaticosPdfGenerator';
 
 interface TravelBudgetsProps {
   budgets: TravelBudget[];
@@ -30,7 +31,7 @@ export function TravelBudgets({
   currentUserName = "Administración",
   currentUserRole = "Admin"
 }: TravelBudgetsProps) {
-  const { users } = useAppStore();
+  const { users, companySettings } = useAppStore();
   // Navigation Tabs: 'petty-cash' | 'travel-budgets' | 'seller-expenses'
   const [activeTab, setActiveTab] = useState<'petty-cash' | 'travel-budgets' | 'seller-expenses'>('petty-cash');
   const [sellerFilter, setSellerFilter] = useState<string>("all");
@@ -152,6 +153,10 @@ export function TravelBudgets({
   const [daysLimit, setDaysLimit] = useState<number | "">(7);
   const [dueDate, setDueDate] = useState<string>(() => computeDueDateFromDays(7));
   const [budgetNotes, setBudgetNotes] = useState("");
+  const [originCity, setOriginCity] = useState("Lima");
+  const [destinationCity, setDestinationCity] = useState("");
+  const [departureDate, setDepartureDate] = useState("");
+  const [returnDate, setReturnDate] = useState("");
 
   // Load Petty Cash Fund & Expenses from backend
   const fetchPettyCashData = async () => {
@@ -569,6 +574,20 @@ export function TravelBudgets({
     XLSX.writeFile(wb, `reporte_viatico_${b.id}_${b.seller.replace(/\s+/g, "_")}.xlsx`);
   };
 
+  const handleDownloadBudgetPDF = (b: TravelBudget) => {
+    const matchedUser = users.find(
+      (u) =>
+        (b.sellerEmail && u.email?.toLowerCase() === b.sellerEmail.toLowerCase()) ||
+        (u.name || "").trim().toLowerCase() === (b.seller || "").trim().toLowerCase()
+    );
+    generateViaticosLiquidationPDF({
+      budget: b,
+      expenses: getExpensesForBudget(b),
+      sellerDni: matchedUser?.dni || "—",
+      companyName: companySettings?.companyName || "CHOHO PERÚ S.A.C.",
+    });
+  };
+
   const handleOpenCreateBudgetModal = () => {
     setEditingBudget(null);
     setSeller("");
@@ -576,6 +595,10 @@ export function TravelBudgets({
     setDaysLimit(7);
     setDueDate(computeDueDateFromDays(7));
     setBudgetNotes("");
+    setOriginCity("Lima");
+    setDestinationCity("");
+    setDepartureDate("");
+    setReturnDate("");
     setIsTravelBudgetModalOpen(true);
   };
 
@@ -586,6 +609,10 @@ export function TravelBudgets({
     setDaysLimit(b.daysLimit || 7);
     setDueDate(b.dueDate || computeDueDateFromDays(b.daysLimit || 7));
     setBudgetNotes(b.notes || "");
+    setOriginCity(b.originCity || "Lima");
+    setDestinationCity(b.destinationCity || "");
+    setDepartureDate(b.departureDate || "");
+    setReturnDate(b.returnDate || "");
     setIsTravelBudgetModalOpen(true);
   };
 
@@ -643,6 +670,10 @@ export function TravelBudgets({
           status: nextStatus,
           dueDate: resolvedDueDate,
           daysLimit: resolvedDays,
+          originCity: originCity.trim() || undefined,
+          destinationCity: destinationCity.trim() || undefined,
+          departureDate: departureDate || undefined,
+          returnDate: returnDate || undefined,
           notes: budgetNotes.trim()
         });
         setStatusMsg(`Asignación de ${seller} actualizada a S/ ${nextAssigned.toFixed(2)} (Plazo límite: ${resolvedDueDate}).`);
@@ -664,6 +695,10 @@ export function TravelBudgets({
         assignedDate,
         dueDate: resolvedDueDate,
         daysLimit: resolvedDays,
+        originCity: originCity.trim() || undefined,
+        destinationCity: destinationCity.trim() || undefined,
+        departureDate: departureDate || undefined,
+        returnDate: returnDate || undefined,
         notes: budgetNotes.trim(),
         createdBy: currentUserName
       });
@@ -1163,6 +1198,14 @@ export function TravelBudgets({
                             className="p-1.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-brand-fg transition-colors cursor-pointer"
                           >
                             <FileText className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadBudgetPDF(b)}
+                            title="Descargar Liquidación de Viáticos en PDF"
+                            className="p-1.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-brand-fg transition-colors cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -1955,132 +1998,7 @@ export function TravelBudgets({
                   )}
                 </button>
               </div>
-              {/* MODAL 5: Reporte Detallado de Sustento de Viático por Vendedor */}
-      <AnimatePresence>
-        {reportBudget && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-surface border border-line rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-left shadow-2xl"
-            >
-              <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand-fg text-xs font-mono font-extrabold">
-                      {reportBudget.id}
-                    </span>
-                    <h3 className="font-extrabold text-sm sm:text-base text-ink font-display">
-                      Reporte de Sustento de Viático — {reportBudget.seller}
-                    </h3>
-                  </div>
-                  {reportBudget.notes && (
-                    <p className="text-xs text-ink-subtle mt-0.5">{reportBudget.notes}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleExportBudgetReportExcel(reportBudget)}
-                    className="btn-secondary text-xs py-1.5 px-3 gap-1.5"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Exportar Excel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReportBudget(null)}
-                    className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 overflow-y-auto space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">MONTO ASIGNADO</span>
-                    <span className="text-lg font-black font-mono text-ink">S/ {reportBudget.assigned.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">TOTAL SUSTENTADO</span>
-                    <span className="text-lg font-black font-mono text-warning-fg">S/ {reportBudget.spent.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">
-                      {reportBudget.balance < 0 ? "EXCESO (POR REEMBOLSAR)" : "SALDO POR RENDIR / DEVOLVER"}
-                    </span>
-                    <span className={`text-lg font-black font-mono ${reportBudget.balance < 0 ? "text-danger-fg" : "text-brand-fg"}`}>
-                      S/ {Math.abs(reportBudget.balance).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {(() => {
-                  const linked = getExpensesForBudget(reportBudget);
-                  if (linked.length === 0) {
-                    return (
-                      <div className="py-10 text-center text-xs text-ink-subtle border border-dashed border-line rounded-2xl">
-                        No hay comprobantes registrados para este viático.
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="overflow-x-auto border border-line rounded-2xl">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-surface-2/80 border-b border-line text-ink-muted uppercase font-mono text-[10px]">
-                            <th className="py-2.5 px-3">Emisión</th>
-                            <th className="py-2.5 px-3">Registro</th>
-                            <th className="py-2.5 px-3">Categoría</th>
-                            <th className="py-2.5 px-3">Comprobante / Emisor</th>
-                            <th className="py-2.5 px-3">Ubicación</th>
-                            <th className="py-2.5 px-3 text-right">Monto</th>
-                            <th className="py-2.5 px-3 text-center">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line/60">
-                          {linked.map((exp) => (
-                            <tr key={exp.id} className="hover:bg-surface-2/40">
-                              <td className="py-2.5 px-3 font-mono whitespace-nowrap">{exp.date}</td>
-                              <td className="py-2.5 px-3 font-mono text-ink-subtle whitespace-nowrap">{exp.registeredAt || "—"}</td>
-                              <td className="py-2.5 px-3 font-semibold">{exp.category}</td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-ink truncate max-w-[220px]">{exp.companyName}</div>
-                                <div className="text-[11px] font-mono text-ink-subtle">
-                                  {exp.category === "Otros" ? "Sin comprobante SUNAT" : `RUC ${exp.rucIssuer} · ${exp.series}-${exp.number}`}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-ink-muted">{formatExpenseLocation(exp) || "—"}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-ink whitespace-nowrap">
-                                S/ {Number(exp.amount || 0).toFixed(2)}
-                              </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  exp.approvalStatus === "Aprobado"
-                                    ? "bg-success-soft text-success-fg"
-                                    : exp.approvalStatus === "Observado" || exp.approvalStatus === "Rechazado"
-                                    ? "bg-danger-soft text-danger-fg"
-                                    : "bg-warning-soft text-warning-fg"
-                                }`}>
-                                  {exp.approvalStatus}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })()}
-              </div>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
           </div>
         )}
       </AnimatePresence>
@@ -2155,132 +2073,7 @@ export function TravelBudgets({
                   </button>
                 </div>
               </form>
-              {/* MODAL 5: Reporte Detallado de Sustento de Viático por Vendedor */}
-      <AnimatePresence>
-        {reportBudget && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-surface border border-line rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-left shadow-2xl"
-            >
-              <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand-fg text-xs font-mono font-extrabold">
-                      {reportBudget.id}
-                    </span>
-                    <h3 className="font-extrabold text-sm sm:text-base text-ink font-display">
-                      Reporte de Sustento de Viático — {reportBudget.seller}
-                    </h3>
-                  </div>
-                  {reportBudget.notes && (
-                    <p className="text-xs text-ink-subtle mt-0.5">{reportBudget.notes}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleExportBudgetReportExcel(reportBudget)}
-                    className="btn-secondary text-xs py-1.5 px-3 gap-1.5"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Exportar Excel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReportBudget(null)}
-                    className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 overflow-y-auto space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">MONTO ASIGNADO</span>
-                    <span className="text-lg font-black font-mono text-ink">S/ {reportBudget.assigned.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">TOTAL SUSTENTADO</span>
-                    <span className="text-lg font-black font-mono text-warning-fg">S/ {reportBudget.spent.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">
-                      {reportBudget.balance < 0 ? "EXCESO (POR REEMBOLSAR)" : "SALDO POR RENDIR / DEVOLVER"}
-                    </span>
-                    <span className={`text-lg font-black font-mono ${reportBudget.balance < 0 ? "text-danger-fg" : "text-brand-fg"}`}>
-                      S/ {Math.abs(reportBudget.balance).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {(() => {
-                  const linked = getExpensesForBudget(reportBudget);
-                  if (linked.length === 0) {
-                    return (
-                      <div className="py-10 text-center text-xs text-ink-subtle border border-dashed border-line rounded-2xl">
-                        No hay comprobantes registrados para este viático.
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="overflow-x-auto border border-line rounded-2xl">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-surface-2/80 border-b border-line text-ink-muted uppercase font-mono text-[10px]">
-                            <th className="py-2.5 px-3">Emisión</th>
-                            <th className="py-2.5 px-3">Registro</th>
-                            <th className="py-2.5 px-3">Categoría</th>
-                            <th className="py-2.5 px-3">Comprobante / Emisor</th>
-                            <th className="py-2.5 px-3">Ubicación</th>
-                            <th className="py-2.5 px-3 text-right">Monto</th>
-                            <th className="py-2.5 px-3 text-center">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line/60">
-                          {linked.map((exp) => (
-                            <tr key={exp.id} className="hover:bg-surface-2/40">
-                              <td className="py-2.5 px-3 font-mono whitespace-nowrap">{exp.date}</td>
-                              <td className="py-2.5 px-3 font-mono text-ink-subtle whitespace-nowrap">{exp.registeredAt || "—"}</td>
-                              <td className="py-2.5 px-3 font-semibold">{exp.category}</td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-ink truncate max-w-[220px]">{exp.companyName}</div>
-                                <div className="text-[11px] font-mono text-ink-subtle">
-                                  {exp.category === "Otros" ? "Sin comprobante SUNAT" : `RUC ${exp.rucIssuer} · ${exp.series}-${exp.number}`}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-ink-muted">{formatExpenseLocation(exp) || "—"}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-ink whitespace-nowrap">
-                                S/ {Number(exp.amount || 0).toFixed(2)}
-                              </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  exp.approvalStatus === "Aprobado"
-                                    ? "bg-success-soft text-success-fg"
-                                    : exp.approvalStatus === "Observado" || exp.approvalStatus === "Rechazado"
-                                    ? "bg-danger-soft text-danger-fg"
-                                    : "bg-warning-soft text-warning-fg"
-                                }`}>
-                                  {exp.approvalStatus}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })()}
-              </div>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
           </div>
         )}
       </AnimatePresence>
@@ -2308,132 +2101,7 @@ export function TravelBudgets({
               <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-black/20 rounded-2xl p-2">
                 <img src={selectedReceiptImage} alt="Comprobante" className="max-w-full max-h-[70vh] object-contain rounded-xl" />
               </div>
-              {/* MODAL 5: Reporte Detallado de Sustento de Viático por Vendedor */}
-      <AnimatePresence>
-        {reportBudget && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-surface border border-line rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-left shadow-2xl"
-            >
-              <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand-fg text-xs font-mono font-extrabold">
-                      {reportBudget.id}
-                    </span>
-                    <h3 className="font-extrabold text-sm sm:text-base text-ink font-display">
-                      Reporte de Sustento de Viático — {reportBudget.seller}
-                    </h3>
-                  </div>
-                  {reportBudget.notes && (
-                    <p className="text-xs text-ink-subtle mt-0.5">{reportBudget.notes}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleExportBudgetReportExcel(reportBudget)}
-                    className="btn-secondary text-xs py-1.5 px-3 gap-1.5"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Exportar Excel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReportBudget(null)}
-                    className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 overflow-y-auto space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">MONTO ASIGNADO</span>
-                    <span className="text-lg font-black font-mono text-ink">S/ {reportBudget.assigned.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">TOTAL SUSTENTADO</span>
-                    <span className="text-lg font-black font-mono text-warning-fg">S/ {reportBudget.spent.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">
-                      {reportBudget.balance < 0 ? "EXCESO (POR REEMBOLSAR)" : "SALDO POR RENDIR / DEVOLVER"}
-                    </span>
-                    <span className={`text-lg font-black font-mono ${reportBudget.balance < 0 ? "text-danger-fg" : "text-brand-fg"}`}>
-                      S/ {Math.abs(reportBudget.balance).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {(() => {
-                  const linked = getExpensesForBudget(reportBudget);
-                  if (linked.length === 0) {
-                    return (
-                      <div className="py-10 text-center text-xs text-ink-subtle border border-dashed border-line rounded-2xl">
-                        No hay comprobantes registrados para este viático.
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="overflow-x-auto border border-line rounded-2xl">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-surface-2/80 border-b border-line text-ink-muted uppercase font-mono text-[10px]">
-                            <th className="py-2.5 px-3">Emisión</th>
-                            <th className="py-2.5 px-3">Registro</th>
-                            <th className="py-2.5 px-3">Categoría</th>
-                            <th className="py-2.5 px-3">Comprobante / Emisor</th>
-                            <th className="py-2.5 px-3">Ubicación</th>
-                            <th className="py-2.5 px-3 text-right">Monto</th>
-                            <th className="py-2.5 px-3 text-center">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line/60">
-                          {linked.map((exp) => (
-                            <tr key={exp.id} className="hover:bg-surface-2/40">
-                              <td className="py-2.5 px-3 font-mono whitespace-nowrap">{exp.date}</td>
-                              <td className="py-2.5 px-3 font-mono text-ink-subtle whitespace-nowrap">{exp.registeredAt || "—"}</td>
-                              <td className="py-2.5 px-3 font-semibold">{exp.category}</td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-ink truncate max-w-[220px]">{exp.companyName}</div>
-                                <div className="text-[11px] font-mono text-ink-subtle">
-                                  {exp.category === "Otros" ? "Sin comprobante SUNAT" : `RUC ${exp.rucIssuer} · ${exp.series}-${exp.number}`}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-ink-muted">{formatExpenseLocation(exp) || "—"}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-ink whitespace-nowrap">
-                                S/ {Number(exp.amount || 0).toFixed(2)}
-                              </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  exp.approvalStatus === "Aprobado"
-                                    ? "bg-success-soft text-success-fg"
-                                    : exp.approvalStatus === "Observado" || exp.approvalStatus === "Rechazado"
-                                    ? "bg-danger-soft text-danger-fg"
-                                    : "bg-warning-soft text-warning-fg"
-                                }`}>
-                                  {exp.approvalStatus}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })()}
-              </div>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
           </div>
         )}
       </AnimatePresence>
@@ -2563,6 +2231,51 @@ export function TravelBudgets({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-ink-muted uppercase">Origen (De:)</label>
+                    <input
+                      type="text"
+                      value={originCity}
+                      onChange={(e) => setOriginCity(e.target.value)}
+                      placeholder="Ej. Lima"
+                      className="w-full mt-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-ink-muted uppercase">Destino (A:)</label>
+                    <input
+                      type="text"
+                      value={destinationCity}
+                      onChange={(e) => setDestinationCity(e.target.value)}
+                      placeholder="Ej. Iquitos"
+                      className="w-full mt-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-bold text-ink-muted uppercase">Fecha de Salida</label>
+                    <input
+                      type="date"
+                      value={departureDate}
+                      onChange={(e) => setDepartureDate(e.target.value)}
+                      className="w-full mt-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-ink-muted uppercase">Fecha de Retorno</label>
+                    <input
+                      type="date"
+                      value={returnDate}
+                      min={departureDate || undefined}
+                      onChange={(e) => setReturnDate(e.target.value)}
+                      className="w-full mt-1 bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="text-xs font-bold text-ink-muted uppercase">Motivo / Ruta (Opcional)</label>
                   <input
@@ -2581,132 +2294,7 @@ export function TravelBudgets({
                   {editingBudget ? "Guardar Cambios" : "Confirmar Asignación"}
                 </button>
               </form>
-              {/* MODAL 5: Reporte Detallado de Sustento de Viático por Vendedor */}
-      <AnimatePresence>
-        {reportBudget && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-surface border border-line rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-left shadow-2xl"
-            >
-              <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand-fg text-xs font-mono font-extrabold">
-                      {reportBudget.id}
-                    </span>
-                    <h3 className="font-extrabold text-sm sm:text-base text-ink font-display">
-                      Reporte de Sustento de Viático — {reportBudget.seller}
-                    </h3>
-                  </div>
-                  {reportBudget.notes && (
-                    <p className="text-xs text-ink-subtle mt-0.5">{reportBudget.notes}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleExportBudgetReportExcel(reportBudget)}
-                    className="btn-secondary text-xs py-1.5 px-3 gap-1.5"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Exportar Excel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReportBudget(null)}
-                    className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 overflow-y-auto space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">MONTO ASIGNADO</span>
-                    <span className="text-lg font-black font-mono text-ink">S/ {reportBudget.assigned.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">TOTAL SUSTENTADO</span>
-                    <span className="text-lg font-black font-mono text-warning-fg">S/ {reportBudget.spent.toFixed(2)}</span>
-                  </div>
-                  <div className="bg-surface-2/60 rounded-2xl p-3.5 border border-line/60">
-                    <span className="text-[10px] font-bold text-ink-subtle uppercase block">
-                      {reportBudget.balance < 0 ? "EXCESO (POR REEMBOLSAR)" : "SALDO POR RENDIR / DEVOLVER"}
-                    </span>
-                    <span className={`text-lg font-black font-mono ${reportBudget.balance < 0 ? "text-danger-fg" : "text-brand-fg"}`}>
-                      S/ {Math.abs(reportBudget.balance).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {(() => {
-                  const linked = getExpensesForBudget(reportBudget);
-                  if (linked.length === 0) {
-                    return (
-                      <div className="py-10 text-center text-xs text-ink-subtle border border-dashed border-line rounded-2xl">
-                        No hay comprobantes registrados para este viático.
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="overflow-x-auto border border-line rounded-2xl">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-surface-2/80 border-b border-line text-ink-muted uppercase font-mono text-[10px]">
-                            <th className="py-2.5 px-3">Emisión</th>
-                            <th className="py-2.5 px-3">Registro</th>
-                            <th className="py-2.5 px-3">Categoría</th>
-                            <th className="py-2.5 px-3">Comprobante / Emisor</th>
-                            <th className="py-2.5 px-3">Ubicación</th>
-                            <th className="py-2.5 px-3 text-right">Monto</th>
-                            <th className="py-2.5 px-3 text-center">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line/60">
-                          {linked.map((exp) => (
-                            <tr key={exp.id} className="hover:bg-surface-2/40">
-                              <td className="py-2.5 px-3 font-mono whitespace-nowrap">{exp.date}</td>
-                              <td className="py-2.5 px-3 font-mono text-ink-subtle whitespace-nowrap">{exp.registeredAt || "—"}</td>
-                              <td className="py-2.5 px-3 font-semibold">{exp.category}</td>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-ink truncate max-w-[220px]">{exp.companyName}</div>
-                                <div className="text-[11px] font-mono text-ink-subtle">
-                                  {exp.category === "Otros" ? "Sin comprobante SUNAT" : `RUC ${exp.rucIssuer} · ${exp.series}-${exp.number}`}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-3 text-ink-muted">{formatExpenseLocation(exp) || "—"}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-ink whitespace-nowrap">
-                                S/ {Number(exp.amount || 0).toFixed(2)}
-                              </td>
-                              <td className="py-2.5 px-3 text-center">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  exp.approvalStatus === "Aprobado"
-                                    ? "bg-success-soft text-success-fg"
-                                    : exp.approvalStatus === "Observado" || exp.approvalStatus === "Rechazado"
-                                    ? "bg-danger-soft text-danger-fg"
-                                    : "bg-warning-soft text-warning-fg"
-                                }`}>
-                                  {exp.approvalStatus}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })()}
-              </div>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
           </div>
         )}
       </AnimatePresence>
@@ -2735,6 +2323,14 @@ export function TravelBudgets({
                   )}
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadBudgetPDF(reportBudget)}
+                    className="btn-primary text-xs py-1.5 px-3 gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF Oficial</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleExportBudgetReportExcel(reportBudget)}

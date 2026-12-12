@@ -8,6 +8,7 @@ export interface User {
   department: string;
   salesZone?: 'Zona - Lima' | 'Provincia - Con Metas' | 'Provincia - Desde 1era Venta';
   quoteSeries?: string;
+  dni?: string;
 }
 
 export interface RolePermission {
@@ -179,6 +180,9 @@ export interface TravelExpense {
   department?: string;
   province?: string;
   district?: string;
+  originLocation?: string;
+  destinationLocation?: string;
+  isMobilityPlan?: boolean;
 }
 
 export interface MaintenanceOrder {
@@ -200,6 +204,11 @@ export interface TravelBudget {
   assignedDate?: string;
   dueDate?: string;
   daysLimit?: number;
+  originCity?: string;
+  destinationCity?: string;
+  departureDate?: string;
+  returnDate?: string;
+  liquidationDate?: string;
   notes?: string;
   createdBy?: string;
 }

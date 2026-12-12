@@ -470,6 +470,7 @@ export function AdminPanel({
 
   // Add User State
   const [newUserName, setNewUserName] = useState("");
+  const [newUserDni, setNewUserDni] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserRole, setNewUserRole] = useState("Asesor Comercial");
   const [newUserBranch, setNewUserBranch] = useState("Sede Lima");
@@ -499,6 +500,7 @@ export function AdminPanel({
   // User Edit State (Modal)
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState("");
+  const [editUserDni, setEditUserDni] = useState("");
   const [editUserEmail, setEditUserEmail] = useState("");
   const [editUserRole, setEditUserRole] = useState("");
   const [editUserBranch, setEditUserBranch] = useState("");
@@ -617,6 +619,7 @@ export function AdminPanel({
       const isSales = isSalesProfile(newUserRole, newUserDept, rolesList);
       await onAddUser({
         name: newUserName,
+        dni: newUserDni.trim() || undefined,
         email: newUserEmail,
         role: newUserRole,
         branch: newUserBranch,
@@ -626,6 +629,7 @@ export function AdminPanel({
         status: "ACTIVE"
       });
       setNewUserName("");
+      setNewUserDni("");
       setNewUserEmail("");
       setNewUserQuoteSeries("");
       setUserMsg("¡Usuario registrado exitosamente!");
@@ -653,6 +657,7 @@ export function AdminPanel({
 
     setEditingUser(u);
     setEditUserName(u.name);
+    setEditUserDni(u.dni || "");
     setEditUserEmail(u.email);
     setEditUserRole(u.role);
     setEditUserBranch(validBranch);
@@ -671,6 +676,7 @@ export function AdminPanel({
       const isSales = isSalesProfile(editUserRole, editUserDept, rolesList);
       await onUpdateUser(editingUser.id, {
         name: editUserName,
+        dni: editUserDni.trim() || undefined,
         email: editUserEmail,
         role: editUserRole,
         branch: editUserBranch,
@@ -1127,7 +1133,7 @@ export function AdminPanel({
                     </div>
 
                     <div className="text-xs text-ink-muted mt-1 font-mono">
-                      Email: {u.email} • Rol: <span className="text-brand-fg font-bold">{u.role}</span>
+                      Email: {u.email} {u.dni ? `• DNI: ${u.dni}` : ""} • Rol: <span className="text-brand-fg font-bold">{u.role}</span>
                     </div>
                     <div className="text-xs text-ink-subtle mt-0.5">
                       Sede: {u.branch} • Departamento: <span className="text-success-fg font-medium">{u.department}</span>
@@ -1196,16 +1202,29 @@ export function AdminPanel({
             </h4>
 
             <form onSubmit={handleCreateUser} className="space-y-4 text-left">
-              <div className="space-y-1">
-                <label className="text-xs text-ink-muted font-semibold uppercase block">Nombre Completo</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Roberto Mendoza"
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-4 py-2 text-xs text-ink focus-visible:outline-none"
-                  required
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">Nombre Completo</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Roberto Mendoza"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-4 py-2 text-xs text-ink focus-visible:outline-none"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">DNI</label>
+                  <input
+                    type="text"
+                    maxLength={12}
+                    placeholder="Ej. 49087017"
+                    value={newUserDni}
+                    onChange={(e) => setNewUserDni(e.target.value.replace(/\D/g, ""))}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono text-ink focus-visible:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -2106,15 +2125,28 @@ export function AdminPanel({
                 <div className="text-xs font-bold text-ink font-mono">{editingUser.id}</div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs text-ink-muted font-semibold uppercase block">Nombre Completo</label>
-                <input
-                  type="text"
-                  value={editUserName}
-                  onChange={(e) => setEditUserName(e.target.value)}
-                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-4 py-2 text-xs text-ink focus-visible:outline-none"
-                  required
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">Nombre Completo</label>
+                  <input
+                    type="text"
+                    value={editUserName}
+                    onChange={(e) => setEditUserName(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-4 py-2 text-xs text-ink focus-visible:outline-none"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-ink-muted font-semibold uppercase block">DNI</label>
+                  <input
+                    type="text"
+                    maxLength={12}
+                    placeholder="Ej. 49087017"
+                    value={editUserDni}
+                    onChange={(e) => setEditUserDni(e.target.value.replace(/\D/g, ""))}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs font-mono text-ink focus-visible:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">

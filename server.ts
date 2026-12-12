@@ -415,7 +415,8 @@ app.post("/api/auth/login", loginRateLimiter, async (req, res) => {
             status: user.status,
             branch: user.branch,
             department: user.department,
-            quoteSeries: user.quote_series || undefined
+            quoteSeries: user.quote_series || undefined,
+            dni: user.dni || undefined
           }
         });
       }
@@ -571,7 +572,7 @@ app.put("/api/roles/:id", async (req, res) => {
 // 3. USERS API (Persistent CRUD)
 app.get("/api/users", async (req, res) => {
   try {
-    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone, quote_series AS quoteSeries FROM users WHERE status != 'DELETED' ORDER BY name ASC");
+    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone, quote_series AS quoteSeries, dni FROM users WHERE status != 'DELETED' ORDER BY name ASC");
     if (rows && rows.length > 0) {
       inMemoryUsers.length = 0;
       inMemoryUsers.push(...rows.map((u: any) => ({ ...u, password: "" })));
@@ -600,9 +601,10 @@ app.post("/api/users", async (req, res) => {
     const cleanSeries = typeof user.quoteSeries === "string" && user.quoteSeries.trim()
       ? user.quoteSeries.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12)
       : null;
+    const cleanDni = typeof user.dni === "string" && user.dni.trim() ? user.dni.trim().slice(0, 20) : null;
     await pool.query(
-      "INSERT INTO users (id, name, email, password_hash, role, status, branch, department, sales_zone, quote_series) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [user.id, user.name, user.email, passwordHash, user.role, user.status || "ACTIVE", user.branch || "Sede Lima", user.department || "Ventas", user.salesZone || null, cleanSeries]
+      "INSERT INTO users (id, name, email, password_hash, role, status, branch, department, sales_zone, quote_series, dni) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [user.id, user.name, user.email, passwordHash, user.role, user.status || "ACTIVE", user.branch || "Sede Lima", user.department || "Ventas", user.salesZone || null, cleanSeries, cleanDni]
     );
   } catch (error: any) {
     console.warn("[USERS] Error guardando usuario en MySQL, guardando en memoria:", error?.message);
@@ -634,6 +636,7 @@ app.put("/api/users/:id", async (req, res) => {
       updates.push("quote_series = ?");
       values.push(cleanSeries);
     }
+    if ('dni' in u) { updates.push("dni = ?"); values.push(typeof u.dni === "string" && u.dni.trim() ? u.dni.trim().slice(0, 20) : null); }
 
     if (updates.length > 0) {
       values.push(id);
@@ -2026,7 +2029,8 @@ app.get("/api/expenses", async (req, res) => {
     if (Array.isArray(rows)) {
       const parsedExpenses = rows.map((e: any) => ({
         ...e,
-        amount: Number(e.amount)
+        amount: Number(e.amount),
+        isMobilityPlan: Boolean(e.isMobilityPlan)
       }));
       inMemoryExpenses.length = 0;
       inMemoryExpenses.push(...parsedExpenses);
@@ -2075,7 +2079,7 @@ app.post("/api/expenses", async (req, res) => {
 
   try {
     await pool.query(
-      "INSERT INTO expenses (id, advisor, date, registeredAt, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO expenses (id, advisor, date, registeredAt, category, docType, rucIssuer, companyName, series, number, amount, receiptImage, sunatStatus, approvalStatus, notes, budgetId, zone, department, province, district, originLocation, destinationLocation, isMobilityPlan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         newExpense.id,
         newExpense.advisor,
@@ -2096,7 +2100,10 @@ app.post("/api/expenses", async (req, res) => {
         (newExpense.zone || "").trim() || null,
         (newExpense.department || "").trim() || null,
         (newExpense.province || "").trim() || null,
-        (newExpense.district || "").trim() || null
+        (newExpense.district || "").trim() || null,
+        (newExpense.originLocation || "").trim() || null,
+        (newExpense.destinationLocation || "").trim() || null,
+        newExpense.isMobilityPlan ? 1 : 0
       ]
     );
   } catch (error: any) {
@@ -2206,6 +2213,11 @@ app.post("/api/travel-budgets", async (req, res) => {
     assignedDate: b.assignedDate || new Date().toISOString().slice(0, 10),
     dueDate: b.dueDate || "",
     daysLimit: b.daysLimit ? Number(b.daysLimit) : null,
+    originCity: b.originCity || "",
+    destinationCity: b.destinationCity || "",
+    departureDate: b.departureDate || "",
+    returnDate: b.returnDate || "",
+    liquidationDate: b.liquidationDate || "",
     notes: b.notes || "",
     createdBy: b.createdBy || "Administración"
   };
@@ -2213,8 +2225,8 @@ app.post("/api/travel-budgets", async (req, res) => {
   try {
     await pool.query(
       `INSERT INTO travel_budgets
-       (id, seller, sellerEmail, assigned, spent, balance, status, assignedDate, dueDate, daysLimit, notes, createdBy)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, seller, sellerEmail, assigned, spent, balance, status, assignedDate, dueDate, daysLimit, originCity, destinationCity, departureDate, returnDate, liquidationDate, notes, createdBy)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newBudget.id,
         newBudget.seller,
@@ -2226,6 +2238,11 @@ app.post("/api/travel-budgets", async (req, res) => {
         newBudget.assignedDate,
         newBudget.dueDate,
         newBudget.daysLimit,
+        newBudget.originCity || null,
+        newBudget.destinationCity || null,
+        newBudget.departureDate || null,
+        newBudget.returnDate || null,
+        newBudget.liquidationDate || null,
         newBudget.notes,
         newBudget.createdBy
       ]
@@ -2259,13 +2276,18 @@ app.put("/api/travel-budgets/:id", async (req, res) => {
       assignedDate: b.assignedDate ?? current?.assignedDate ?? new Date().toISOString().slice(0, 10),
       dueDate: b.dueDate !== undefined ? b.dueDate : (current?.dueDate ?? ""),
       daysLimit: b.daysLimit !== undefined ? (b.daysLimit ? Number(b.daysLimit) : null) : (current?.daysLimit ?? null),
+      originCity: b.originCity !== undefined ? b.originCity : (current?.originCity ?? ""),
+      destinationCity: b.destinationCity !== undefined ? b.destinationCity : (current?.destinationCity ?? ""),
+      departureDate: b.departureDate !== undefined ? b.departureDate : (current?.departureDate ?? ""),
+      returnDate: b.returnDate !== undefined ? b.returnDate : (current?.returnDate ?? ""),
+      liquidationDate: b.liquidationDate !== undefined ? b.liquidationDate : (current?.liquidationDate ?? ""),
       notes: b.notes !== undefined ? b.notes : (current?.notes ?? ""),
       createdBy: current?.createdBy ?? b.createdBy ?? "Administración"
     };
 
     await pool.query(
       `UPDATE travel_budgets
-       SET seller = ?, sellerEmail = ?, assigned = ?, spent = ?, balance = ?, status = ?, dueDate = ?, daysLimit = ?, notes = ?
+       SET seller = ?, sellerEmail = ?, assigned = ?, spent = ?, balance = ?, status = ?, dueDate = ?, daysLimit = ?, originCity = ?, destinationCity = ?, departureDate = ?, returnDate = ?, liquidationDate = ?, notes = ?
        WHERE id = ?`,
       [
         updated.seller,
@@ -2276,6 +2298,11 @@ app.put("/api/travel-budgets/:id", async (req, res) => {
         updated.status,
         updated.dueDate,
         updated.daysLimit,
+        updated.originCity || null,
+        updated.destinationCity || null,
+        updated.departureDate || null,
+        updated.returnDate || null,
+        updated.liquidationDate || null,
         updated.notes,
         id
       ]

@@ -50,6 +50,9 @@ export function ExpensesManager({
   const [number, setNumber] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [notes, setNotes] = useState("");
+  const [originLocation, setOriginLocation] = useState("");
+  const [destinationLocation, setDestinationLocation] = useState("");
+  const [isMobilityPlan, setIsMobilityPlan] = useState(false);
   const [receiptImage, setReceiptImage] = useState<string | undefined>(undefined);
   const [xmlFileName, setXmlFileName] = useState<string | null>(null);
   const [isDraggingXml, setIsDraggingXml] = useState(false);
@@ -317,7 +320,10 @@ export function ExpensesManager({
       zone: zone.trim(),
       department,
       province,
-      district
+      district,
+      originLocation: originLocation.trim() || undefined,
+      destinationLocation: destinationLocation.trim() || undefined,
+      isMobilityPlan: isOtros ? isMobilityPlan : false
     };
 
     try {
@@ -340,6 +346,9 @@ export function ExpensesManager({
     setNumber("");
     setAmount("");
     setNotes("");
+    setOriginLocation("");
+    setDestinationLocation("");
+    setIsMobilityPlan(false);
     setReceiptImage(undefined);
     setXmlFileName(null);
     setSunatValidationResult(null);
@@ -674,6 +683,39 @@ export function ExpensesManager({
 
             {category === "Otros" ? (
               <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-ink-muted font-semibold uppercase block">De (Origen - Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ej. Aeropuerto Callao"
+                      value={originLocation}
+                      onChange={(e) => setOriginLocation(e.target.value)}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-ink-muted font-semibold uppercase block">A (Destino - Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ej. Domicilio / Hotel"
+                      value={destinationLocation}
+                      onChange={(e) => setDestinationLocation(e.target.value)}
+                      className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-ink font-semibold cursor-pointer bg-surface-2/60 px-3 py-2 rounded-xl border border-line/60">
+                  <input
+                    type="checkbox"
+                    checked={isMobilityPlan}
+                    onChange={(e) => setIsMobilityPlan(e.target.checked)}
+                    className="rounded border-line text-brand focus:ring-brand"
+                  />
+                  <span>Incluir en Planilla de Movilidad (S/F)</span>
+                </label>
+
                 <div className="space-y-1">
                   <label className="text-xs text-ink-muted font-semibold uppercase block">Detalle del Gasto (Pasajes / Movilidad)</label>
                   <textarea
@@ -748,6 +790,32 @@ export function ExpensesManager({
                 required
               />
             </div>
+
+            {/* Origen / Destino opcional para Transporte */}
+            {category === "Transporte" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">De (Origen - Opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Aeropuerto Callao"
+                    value={originLocation}
+                    onChange={(e) => setOriginLocation(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-ink-muted font-semibold uppercase block">A (Destino - Opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Domicilio / Cliente"
+                    value={destinationLocation}
+                    onChange={(e) => setDestinationLocation(e.target.value)}
+                    className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Serie & Número */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

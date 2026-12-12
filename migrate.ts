@@ -356,6 +356,51 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
     sql: "ALTER TABLE users MODIFY COLUMN status VARCHAR(20) DEFAULT 'ACTIVE'",
     silencioso: true
   },
+  {
+    nombre: "users.dni",
+    sql: "ALTER TABLE users ADD COLUMN dni VARCHAR(20) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "expenses.originLocation",
+    sql: "ALTER TABLE expenses ADD COLUMN originLocation VARCHAR(150) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "expenses.destinationLocation",
+    sql: "ALTER TABLE expenses ADD COLUMN destinationLocation VARCHAR(150) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "expenses.isMobilityPlan",
+    sql: "ALTER TABLE expenses ADD COLUMN isMobilityPlan TINYINT(1) DEFAULT 0",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.originCity",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN originCity VARCHAR(100) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.destinationCity",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN destinationCity VARCHAR(100) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.departureDate",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN departureDate VARCHAR(20) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.returnDate",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN returnDate VARCHAR(20) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.liquidationDate",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN liquidationDate VARCHAR(20) NULL",
+    silencioso: true
+  },
 
   // --- Campos para cotizaciones comerciales y contacto WhatsApp ---
   {
