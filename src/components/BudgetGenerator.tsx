@@ -45,6 +45,7 @@ export function BudgetGenerator({
 
   // Search & Omnibox states
   const [searchQuery, setSearchQuery] = useState("");
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -577,30 +578,57 @@ export function BudgetGenerator({
                         <div className="flex items-center bg-surface border border-line rounded-xl px-1">
                           <button
                             type="button"
-                            onClick={() => onUpdateQty(item.sku, Math.max(1, item.qty - 1))}
+                            onClick={() => {
+                              setQtyDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[item.sku];
+                                return next;
+                              });
+                              onUpdateQty(item.sku, Math.max(1, item.qty - 1));
+                            }}
                             className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold transition-colors cursor-pointer"
                             title="Disminuir cantidad"
                           >
                             -
                           </button>
                           <input
-                            type="number"
-                            min="1"
-                            value={item.qty === 0 ? "" : item.qty}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={qtyDrafts[item.sku] !== undefined ? qtyDrafts[item.sku] : String(item.qty)}
                             onChange={(e) => {
-                              const val = parseInt(e.target.value, 10);
+                              const raw = e.target.value.replace(/\D/g, "");
+                              setQtyDrafts((prev) => ({ ...prev, [item.sku]: raw }));
+                              const val = parseInt(raw, 10);
                               if (!isNaN(val) && val > 0) {
                                 onUpdateQty(item.sku, val);
-                              } else if (e.target.value === "") {
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = qtyDrafts[item.sku];
+                              const val = raw !== undefined ? parseInt(raw, 10) : item.qty;
+                              if (isNaN(val) || val < 1) {
                                 onUpdateQty(item.sku, 1);
                               }
+                              setQtyDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[item.sku];
+                                return next;
+                              });
                             }}
                             onFocus={(e) => e.target.select()}
                             className="w-12 text-center text-xs font-mono font-bold text-ink bg-transparent focus-visible:outline-none focus:bg-surface-2 dark:focus:bg-ink rounded py-0.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                           <button
                             type="button"
-                            onClick={() => onUpdateQty(item.sku, item.qty + 1)}
+                            onClick={() => {
+                              setQtyDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[item.sku];
+                                return next;
+                              });
+                              onUpdateQty(item.sku, item.qty + 1);
+                            }}
                             className="px-2 py-1 text-ink-muted hover:text-brand-fg font-bold transition-colors cursor-pointer"
                             title="Aumentar cantidad"
                           >
