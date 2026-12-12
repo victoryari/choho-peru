@@ -2052,11 +2052,40 @@ app.post("/api/expenses", async (req, res) => {
     approvalStatus: req.body.approvalStatus || "Pendiente"
   };
 
-  // Validar duplicidad de comprobante por mismo emisor (RUC + Serie + Número normalizado)
+  // Validar que el RUC emisor no esté DE BAJA en SUNAT y no sea comprobante duplicado
   if (newExpense.category !== "Otros" && newExpense.rucIssuer && newExpense.rucIssuer !== "00000000000") {
     const cleanRuc = String(newExpense.rucIssuer).trim();
     const cleanSeries = String(newExpense.series || "").trim().toUpperCase();
     const cleanNum = String(newExpense.number || "").trim().replace(/^0+/, "") || "0";
+
+    // Verificar estado del RUC en SUNAT
+    try {
+      let rucState = "";
+      const peruRes = await fetch(`https://peruapi.com/api/ruc/${cleanRuc}`, {
+        headers: { "X-API-KEY": PERU_API_KEY, "Accept": "application/json" },
+        signal: AbortSignal.timeout(3000)
+      }).catch(() => null);
+      if (peruRes?.ok) {
+        const d: any = await peruRes.json().catch(() => null);
+        if (d?.estado) rucState = String(d.estado);
+      }
+      if (!rucState) {
+        const netRes = await fetch(`https://api.apis.net.pe/v1/ruc?numero=${cleanRuc}`, {
+          signal: AbortSignal.timeout(3000)
+        }).catch(() => null);
+        if (netRes?.ok) {
+          const d: any = await netRes.json().catch(() => null);
+          if (d?.estado) rucState = String(d.estado);
+        }
+      }
+      if (rucState && rucState.toUpperCase().includes("BAJA")) {
+        return res.status(422).json({
+          error: `No se puede registrar el comprobante: el RUC ${cleanRuc} se encuentra en estado ${rucState.toUpperCase()} en SUNAT.`
+        });
+      }
+    } catch {
+      // No bloquear si falla la consulta externa por red
+    }
 
     try {
       const [dupRows]: any = await pool.query(
@@ -2410,11 +2439,12 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
   }
 
   const isHabido = condition.toUpperCase().includes("HABIDO") && !condition.toUpperCase().includes("NO HABIDO");
-  const isActivo = state.toUpperCase().includes("ACTIVO");
+  const isBaja = state.toUpperCase().includes("BAJA");
+  const isActivo = state.toUpperCase().includes("ACTIVO") && !isBaja;
 
   res.json({
     valid: isHabido && isActivo,
-    sunatStatus: (isHabido && isActivo) ? "ACEPTADO" : "OBSERVADO",
+    sunatStatus: isBaja ? "RECHAZADO" : (isHabido && isActivo) ? "ACEPTADO" : "OBSERVADO",
     companyName,
     condition: condition.toUpperCase(),
     state: state.toUpperCase(),
@@ -2423,6 +2453,8 @@ app.post("/api/expenses/validate-sunat", async (req, res) => {
     hashSignature: `SUNAT-CDR-XML-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
     message: isDuplicate
       ? `¡Atención! ${duplicateDetails}`
+      : isBaja
+      ? `RUC ${cleanRuc} en estado ${state.toUpperCase()} (${condition.toUpperCase()}). No se permite registrar comprobantes de un emisor dado de baja.`
       : `Comprobante ${docType || "Factura"} ${cleanSeries || "F001"}-${cleanNumber || "001"} validado exitosamente en el Portal SUNAT. Emisor RUC ${cleanRuc} en estado ${state.toUpperCase()} y ${condition.toUpperCase()}.`
   });
 });

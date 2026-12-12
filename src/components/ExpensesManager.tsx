@@ -59,6 +59,7 @@ export function ExpensesManager({
 
   // Verification & Loader states
   const [isLookingUpRuc, setIsLookingUpRuc] = useState(false);
+  const [rucSunatState, setRucSunatState] = useState<string | null>(null);
   const [isValidatingSunat, setIsValidatingSunat] = useState(false);
   const [sunatValidationResult, setSunatValidationResult] = useState<{
     valid: boolean;
@@ -182,6 +183,9 @@ export function ExpensesManager({
         if (data?.businessName) {
           setCompanyName(data.businessName);
         }
+        if (data?.state) {
+          setRucSunatState(String(data.state).toUpperCase());
+        }
       }
     } catch {
       // ignore silent lookup failure
@@ -243,6 +247,9 @@ export function ExpensesManager({
         return;
       }
       setSunatValidationResult(data);
+      if (data.state) {
+        setRucSunatState(String(data.state).toUpperCase());
+      }
       if (data.companyName) {
         setCompanyName(data.companyName);
       }
@@ -269,6 +276,11 @@ export function ExpensesManager({
     }
     if (isOtros && !notes.trim()) {
       alert("Por favor ingrese el detalle del gasto (ej. Pasajes, movilidad local).");
+      return;
+    }
+
+    if (!isOtros && isRucBaja) {
+      alert(`No se puede registrar el comprobante: el RUC ${rucIssuer.trim()} se encuentra en estado ${effectiveRucState} en SUNAT.`);
       return;
     }
 
@@ -341,6 +353,7 @@ export function ExpensesManager({
     setProvince("");
     setDistrict("");
     setRucIssuer("");
+    setRucSunatState(null);
     setCompanyName("");
     setSeries("");
     setNumber("");
@@ -361,6 +374,9 @@ export function ExpensesManager({
     );
     setTimeout(() => setFormSuccess(""), 5500);
   };
+
+  const effectiveRucState = (rucSunatState || sunatValidationResult?.state || "").toUpperCase();
+  const isRucBaja = category !== "Otros" && effectiveRucState.includes("BAJA");
 
   const safeExpenses = Array.isArray(expensesList) ? expensesList : [];
   // Si no es Admin/Finanzas, filtrar estrictamente solo los comprobantes del vendedor logueado
@@ -756,6 +772,7 @@ export function ExpensesManager({
                   onChange={(e) => {
                     const nextRuc = e.target.value.replace(/\D/g, "");
                     setRucIssuer(nextRuc);
+                    setRucSunatState(null);
                     setCompanyName("");
                     setSunatValidationResult(null);
                     if (nextRuc.length === 11) {
@@ -963,6 +980,15 @@ export function ExpensesManager({
               </>
             )}
 
+            {isRucBaja && (
+              <div className="p-3 bg-danger-soft/50 border border-danger/40 text-danger-fg rounded-xl text-xs font-bold flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Registro bloqueado: el RUC {rucIssuer} figura en estado <strong>{effectiveRucState}</strong> en SUNAT. No se permite registrar comprobantes de un emisor dado de baja.
+                </span>
+              </div>
+            )}
+
             {selectedBudget && Number(amount) > 0 && Number(amount) > selectedBudget.balance && (
               <div className="p-3 bg-warning-soft/40 border border-warning/40 text-warning-fg rounded-xl text-xs font-medium flex items-start gap-2">
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
@@ -982,8 +1008,8 @@ export function ExpensesManager({
 
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="btn-primary w-full gap-1.5 disabled:opacity-50"
+              disabled={isSubmitting || isRucBaja}
+              className="btn-primary w-full gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Receipt className="w-4 h-4" />
               <span>Registrar y Sustentar Viático</span>
