@@ -392,13 +392,19 @@ export function ExpensesManager({
   const totalPendiente = visibleExpenses.filter(e => e.approvalStatus === "Pendiente").reduce((acc, curr) => acc + curr.amount, 0);
   const validadosCount = visibleExpenses.filter(e => e.sunatStatus === "ACEPTADO").length;
 
-  // Presupuestos de viáticos independientes asignados al vendedor actual (excluye anulados y liquidados)
-  const rawMyBudgets = (travelBudgets || []).filter((b) => {
-    if (b.status === "Anulado" || b.status === "Liquidado") return false;
+  // Presupuestos de viáticos independientes asignados al vendedor actual
+  const normalizeText = (s: string) =>
+    (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+  const allSellerBudgets = (travelBudgets || []).filter((b) => {
+    if (b.status === "Anulado") return false;
     const matchEmail = currentUserEmail && b.sellerEmail && b.sellerEmail.toLowerCase() === currentUserEmail.toLowerCase();
-    const matchName = (b.seller || "").trim().toLowerCase() === (currentUserName || "").trim().toLowerCase();
+    const matchName = normalizeText(b.seller || "") === normalizeText(currentUserName || "");
     return matchEmail || matchName;
   });
+
+  const rawMyBudgets = allSellerBudgets.filter((b) => b.status !== "Liquidado");
+  const myLiquidatedBudgets = allSellerBudgets.filter((b) => b.status === "Liquidado");
 
   const myAssignedBudgets = rawMyBudgets.map((b) => {
     const isSingle = rawMyBudgets.length === 1;
@@ -1144,6 +1150,46 @@ export function ExpensesManager({
                     </div>
                   )}
                 </>
+              ) : myLiquidatedBudgets.length > 0 ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="w-4 h-4 text-ink-subtle shrink-0" />
+                      <h4 className="font-extrabold text-sm text-ink font-display">
+                        Último Viático Asignado (Cerrado / Liquidado)
+                      </h4>
+                      <span className="px-2 py-0.5 rounded-lg bg-brand/10 border border-brand/25 text-brand-fg text-[11px] font-mono font-extrabold">
+                        {myLiquidatedBudgets[0].id}
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-surface-2 border border-line text-ink-muted">
+                      Estado: Liquidado
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-surface-2/60 rounded-xl p-3 border border-line/50">
+                      <span className="text-[10px] font-bold text-ink-subtle uppercase block">MONTO ASIGNADO</span>
+                      <span className="text-base font-extrabold font-mono text-ink mt-0.5 block">
+                        S/ {Number(myLiquidatedBudgets[0].assigned || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="bg-surface-2/60 rounded-xl p-3 border border-line/50">
+                      <span className="text-[10px] font-bold text-ink-subtle uppercase block">SUSTENTADO / CONSUMIDO</span>
+                      <span className="text-base font-extrabold font-mono text-warning-fg mt-0.5 block">
+                        S/ {Number(myLiquidatedBudgets[0].spent || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="bg-surface-2/60 rounded-xl p-3 border border-line/50">
+                      <span className="text-[10px] font-bold text-ink-subtle uppercase block">SALDO FINAL</span>
+                      <span className="text-base font-extrabold font-mono text-ink-muted mt-0.5 block">
+                        S/ {(Number(myLiquidatedBudgets[0].assigned || 0) - Number(myLiquidatedBudgets[0].spent || 0)).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    Este viático ya fue liquidado y cerrado. No tienes asignaciones activas pendientes de rendición en este momento.
+                  </p>
+                </div>
               ) : (
                 <div className="flex items-center gap-3 text-xs text-ink-muted">
                   <Wallet className="w-4 h-4 text-ink-subtle shrink-0" />
