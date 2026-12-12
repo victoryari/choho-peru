@@ -571,7 +571,7 @@ app.put("/api/roles/:id", async (req, res) => {
 // 3. USERS API (Persistent CRUD)
 app.get("/api/users", async (req, res) => {
   try {
-    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone, quote_series AS quoteSeries FROM users ORDER BY name ASC");
+    const [rows]: any = await pool.query("SELECT id, name, email, role, status, branch, department, sales_zone AS salesZone, quote_series AS quoteSeries FROM users WHERE status != 'DELETED' ORDER BY name ASC");
     if (rows && rows.length > 0) {
       inMemoryUsers.length = 0;
       inMemoryUsers.push(...rows.map((u: any) => ({ ...u, password: "" })));
@@ -580,7 +580,7 @@ app.get("/api/users", async (req, res) => {
   } catch (error) {
     console.warn("[USERS] Error consultando MySQL, utilizando inMemoryUsers:", error);
   }
-  res.json(inMemoryUsers.map(({ password, ...u }) => u));
+  res.json(inMemoryUsers.filter((u) => u.status !== "DELETED").map(({ password, ...u }) => u));
 });
 
 app.post("/api/users", async (req, res) => {
@@ -649,6 +649,20 @@ app.put("/api/users/:id", async (req, res) => {
   }
 
   res.json({ id, ...u });
+});
+
+app.delete("/api/users/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await pool.query("UPDATE users SET status = 'DELETED' WHERE id = ?", [id]);
+  } catch (error: any) {
+    console.warn("[USERS] Error eliminando lógicamente usuario en MySQL:", error?.message);
+  }
+  const idx = inMemoryUsers.findIndex((usr) => usr.id === id);
+  if (idx !== -1) {
+    inMemoryUsers[idx].status = "DELETED";
+  }
+  res.json({ success: true, id, status: "DELETED" });
 });
 
 app.post("/api/users/:id/reset-password", async (req, res) => {

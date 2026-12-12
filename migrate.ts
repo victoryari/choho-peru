@@ -351,6 +351,11 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
     sql: "ALTER TABLE users ADD COLUMN quote_series VARCHAR(20) NULL",
     silencioso: true
   },
+  {
+    nombre: "users.status_varchar",
+    sql: "ALTER TABLE users MODIFY COLUMN status VARCHAR(20) DEFAULT 'ACTIVE'",
+    silencioso: true
+  },
 
   // --- Campos para cotizaciones comerciales y contacto WhatsApp ---
   {

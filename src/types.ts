@@ -3,7 +3,7 @@ export interface User {
   name: string;
   email: string;
   role: string;
-  status: 'ACTIVE' | 'INACTIVE';
+  status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
   branch: string;
   department: string;
   salesZone?: 'Zona - Lima' | 'Provincia - Con Metas' | 'Provincia - Desde 1era Venta';
@@ -39,13 +39,13 @@ export interface RolePermission {
 export interface BranchItem {
   id: string;
   name: string;
-  status: 'ACTIVE' | 'INACTIVE';
+  status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
 }
 
 export interface DepartmentItem {
   id: string;
   name: string;
-  status: 'ACTIVE' | 'INACTIVE';
+  status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
 }
 
 /** Nodo de la taxonomia de catalogo: Familia (1) > Sub-familia (2) > Linea (3). */

@@ -692,6 +692,13 @@ export function AdminPanel({
     await onUpdateUser(user.id, { status: nextStatus });
   };
 
+  const handleLogicalDeleteUser = async (user: User) => {
+    if (!window.confirm(`¿Eliminar lógicamente al colaborador "${user.name}" (${user.email})? Ya no aparecerá en la lista ni podrá iniciar sesión, pero se conservará su historial.`)) {
+      return;
+    }
+    await onUpdateUser(user.id, { status: "DELETED" });
+  };
+
   // Password Reset Functions
   const handleStartPasswordReset = (u: User) => {
     setResettingUserPassword(u);
@@ -1103,7 +1110,7 @@ export function AdminPanel({
             </h4>
 
             <div className="space-y-3">
-              {users.map((u) => (
+              {users.filter((u) => u.status !== "DELETED").map((u) => (
                 <div
                   key={u.id}
                   className="p-4 bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-brand/border transition-all text-left"
@@ -1164,6 +1171,17 @@ export function AdminPanel({
                       <Power className="w-3.5 h-3.5" />
                       <span>{u.status === "ACTIVE" ? "Suspender" : "Activar"}</span>
                     </button>
+
+                    {isAdminUser && u.id !== "USR-ADMIN" && u.id !== currentUser?.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleLogicalDeleteUser(u)}
+                        className="p-1.5 rounded-xl border border-danger/30 text-danger-fg bg-danger-soft/40 hover:bg-danger-soft text-xs transition-all cursor-pointer flex items-center gap-1 font-semibold"
+                        title="Eliminar lógicamente colaborador"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
