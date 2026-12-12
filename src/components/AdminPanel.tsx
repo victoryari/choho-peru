@@ -15,7 +15,7 @@ import { construirArbol, etiquetaClasificacion } from "../utils/categorias";
 /** Directorio y Matriz de los 16 Módulos Operativos del Sistema ERP CHOHO Perú */
 const SYSTEM_MODULES = [
   { key: "dashboard", label: "Cuadro de Mando (Dashboard)", path: "/", icon: LayoutDashboard, desc: "KPIs comerciales, reportes ejecutivos y gráficos analíticos de ventas", group: "Estratégico" },
-  { key: "catalog", label: "Catálogo de Repuestos", path: "/catalog", icon: ShoppingBag, desc: "Catálogo oficial de transmisión y repuestos CHOHO", group: "Comercial" },
+  { key: "catalog", label: "Catálogo de Productos", path: "/catalog", icon: ShoppingBag, desc: "Catálogo oficial de transmisión y repuestos CHOHO", group: "Comercial" },
   { key: "inventory", label: "Control de Inventario & Almacén", path: "/inventory", icon: Boxes, desc: "Stock físico por sede y carga masiva desde Excel", group: "Operaciones" },
   { key: "picking", label: "Picking & Empaque", path: "/picking", icon: Boxes, desc: "Preparación de pedidos con escaneo, bultos y peso", group: "Operaciones" },
   { key: "shippingGuides", label: "Guías de Remisión (GRE)", path: "/shipping-guides", icon: FileText, desc: "Emisión de guías de remisión electrónicas del remitente", group: "Operaciones" },
@@ -80,12 +80,14 @@ function isSalesProfile(
 function FilaCategoria({
   cat,
   productos,
+  onEdit,
   onToggle,
   onDelete,
   sangria = 0
 }: {
   cat: Categoria;
   productos: Product[];
+  onEdit: (c: Categoria) => void;
   onToggle: (c: Categoria) => void;
   onDelete: (c: Categoria) => void;
   sangria?: number;
@@ -116,6 +118,13 @@ function FilaCategoria({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        <button type="button"
+          onClick={() => onEdit(cat)}
+          title="Editar nombre"
+          className="p-1.5 rounded-lg text-ink-subtle hover:text-brand-fg hover:bg-brand-soft/40 transition-colors cursor-pointer"
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
         <button type="button"
           onClick={() => onToggle(cat)}
           title={cat.activo ? "Desactivar" : "Reactivar"}
@@ -351,6 +360,44 @@ export function AdminPanel({
       await refrescarCategorias();
     } catch (err) {
       setCategoriaError("No se pudo conectar con el servidor.");
+    }
+  };
+
+  const [editingCategoria, setEditingCategoria] = useState<Categoria | null>(null);
+  const [editCategoriaNombre, setEditCategoriaNombre] = useState("");
+  const [isSavingCategoria, setIsSavingCategoria] = useState(false);
+
+  const handleStartEditCategoria = (cat: Categoria) => {
+    setEditingCategoria(cat);
+    setEditCategoriaNombre(cat.nombre);
+    setCategoriaMsg("");
+    setCategoriaError("");
+  };
+
+  const handleSaveCategoriaEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCategoria || !editCategoriaNombre.trim()) return;
+    setIsSavingCategoria(true);
+    setCategoriaMsg("");
+    setCategoriaError("");
+    try {
+      const res = await fetch(`/api/categorias/${editingCategoria.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: editCategoriaNombre.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCategoriaError(data.error || "No se pudo actualizar la categoría.");
+        return;
+      }
+      setCategoriaMsg(`Categoría actualizada a "${editCategoriaNombre.trim()}".`);
+      setEditingCategoria(null);
+      await refrescarCategorias();
+    } catch {
+      setCategoriaError("No se pudo conectar con el servidor.");
+    } finally {
+      setIsSavingCategoria(false);
     }
   };
 
@@ -1687,11 +1734,13 @@ export function AdminPanel({
                 className="bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3 py-2 text-xs text-ink focus-visible:outline-none"
               >
                 <option value="">Familia (nivel 1)</option>
-                {categorias.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {"—".repeat(c.nivel - 1)}{c.nombre}
-                  </option>
-                ))}
+                {categorias
+                  .filter(c => c.nivel < 3)
+                  .map(c => (
+                    <option key={c.id} value={c.id}>
+                      {"—".repeat(c.nivel - 1)}{c.nombre}
+                    </option>
+                  ))}
               </select>
               <button
                 type="submit"
@@ -1728,6 +1777,7 @@ export function AdminPanel({
                     <FilaCategoria
                       cat={familia}
                       productos={products}
+                      onEdit={handleStartEditCategoria}
                       onToggle={handleToggleCategoria}
                       onDelete={handleDeleteCategoria}
                     />
@@ -1736,6 +1786,7 @@ export function AdminPanel({
                         <FilaCategoria
                           cat={sub}
                           productos={products}
+                          onEdit={handleStartEditCategoria}
                           onToggle={handleToggleCategoria}
                           onDelete={handleDeleteCategoria}
                           sangria={1}
@@ -1745,6 +1796,7 @@ export function AdminPanel({
                             key={lin.id}
                             cat={lin}
                             productos={products}
+                            onEdit={handleStartEditCategoria}
                             onToggle={handleToggleCategoria}
                             onDelete={handleDeleteCategoria}
                             sangria={2}
@@ -2979,6 +3031,59 @@ export function AdminPanel({
                 >
                   <Check className="w-4 h-4" />
                   <span>Guardar Matriz de Permisos</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Editar Categoría / Familia / Sub-familia / Línea */}
+      {editingCategoria && (
+        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface border border-line rounded-3xl shadow-2xl w-full max-w-md overflow-hidden text-left">
+            <div className="p-5 border-b border-line flex items-center justify-between bg-surface-2/60">
+              <h4 className="font-extrabold text-sm font-display text-ink flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-brand-fg" />
+                Editar Categoría (Nivel {editingCategoria.nivel})
+              </h4>
+              <button
+                type="button"
+                onClick={() => setEditingCategoria(null)}
+                className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategoriaEdit} className="p-5 space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs text-ink-muted font-semibold uppercase block">Nombre</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={editCategoriaNombre}
+                  onChange={(e) => setEditCategoriaNombre(e.target.value)}
+                  className="w-full bg-surface-2 border-none focus-visible:ring-2 focus-visible:ring-brand/20 rounded-xl px-3.5 py-2 text-xs text-ink focus-visible:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategoria(null)}
+                  className="flex-1 bg-surface-2 hover:bg-field-hover text-ink dark:text-ink-muted font-bold py-2 rounded-xl text-xs transition-all cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingCategoria}
+                  className="btn-primary flex-1 gap-1 disabled:opacity-50"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isSavingCategoria ? "Guardando..." : "Guardar"}</span>
                 </button>
               </div>
             </form>
