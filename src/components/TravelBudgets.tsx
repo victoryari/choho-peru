@@ -61,6 +61,12 @@ export function TravelBudgets({
   const [isTravelBudgetModalOpen, setIsTravelBudgetModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<TravelBudget | null>(null);
   const [reportBudget, setReportBudget] = useState<(TravelBudget & { spent: number; balance: number }) | null>(null);
+  const [settlingBudget, setSettlingBudget] = useState<(TravelBudget & { spent: number; balance: number }) | null>(null);
+  const [settlementMethod, setSettlementMethod] = useState("Transferencia Bancaria");
+  const [settlementReference, setSettlementReference] = useState("");
+  const [settlementDate, setSettlementDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [settlementNotes, setSettlementNotes] = useState("");
+  const [isSettling, setIsSettling] = useState(false);
 
   // Fund Edit Form State
   const [fundAmountInput, setFundAmountInput] = useState<number | "">(2500);
@@ -225,9 +231,11 @@ export function TravelBudgets({
       });
       const spent = sellerExpenses.reduce((sum, e) => sum + e.amount, 0);
       const balance = b.assigned - spent;
-      const status =
+      const status: TravelBudget['status'] =
         b.status === 'Anulado'
           ? 'Anulado'
+          : b.status === 'Liquidado'
+          ? 'Liquidado'
           : balance <= 0
           ? 'Agotado'
           : balance < b.assigned * 0.2
@@ -586,6 +594,64 @@ export function TravelBudgets({
       sellerDni: matchedUser?.dni || "—",
       companyName: companySettings?.companyName || "CHOHO PERÚ S.A.C.",
     });
+  };
+
+  const handleOpenSettleModal = (b: TravelBudget & { spent: number; balance: number }) => {
+    setSettlingBudget(b);
+    setSettlementMethod(
+      b.balance > 0
+        ? "Transferencia / Depósito a Empresa"
+        : b.balance < 0
+        ? "Transferencia a Cuenta del Vendedor"
+        : "Cierre Exacto"
+    );
+    setSettlementReference("");
+    setSettlementDate(new Date().toISOString().slice(0, 10));
+    setSettlementNotes("");
+  };
+
+  const handleConfirmSettlement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settlingBudget || !onUpdateBudget) return;
+
+    const linkedExpenses = getExpensesForBudget(settlingBudget);
+    const pendingCount = linkedExpenses.filter((ex) => ex.approvalStatus === "Pendiente").length;
+    if (pendingCount > 0) {
+      alert(`No se puede liquidar aún: hay ${pendingCount} comprobante(s) en estado Pendiente. Apruébalos, obsérvalos o recházalos primero en la pestaña "Sustentos de Vendedores".`);
+      return;
+    }
+
+    const settlementType: TravelBudget['settlementType'] =
+      settlingBudget.balance > 0.009
+        ? "DEVOLUCION"
+        : settlingBudget.balance < -0.009
+        ? "REEMBOLSO"
+        : "EXACTO";
+
+    setIsSettling(true);
+    try {
+      await onUpdateBudget(settlingBudget.id, {
+        status: "Liquidado",
+        spent: settlingBudget.spent,
+        balance: 0,
+        liquidationDate: settlementDate || new Date().toISOString().slice(0, 10),
+        settlementType,
+        settlementAmount: Number(Math.abs(settlingBudget.balance).toFixed(2)),
+        settlementMethod: settlementType === "EXACTO" ? "Cierre Exacto" : settlementMethod,
+        settlementReference: settlementReference.trim() || undefined,
+        settlementNotes: settlementNotes.trim() || undefined,
+        settledBy: currentUserName
+      });
+      setStatusMsg(
+        `Viático ${settlingBudget.id} de ${settlingBudget.seller} liquidado y cerrado (${settlementType === "DEVOLUCION" ? `Devolución S/ ${settlingBudget.balance.toFixed(2)}` : settlementType === "REEMBOLSO" ? `Reembolso S/ ${Math.abs(settlingBudget.balance).toFixed(2)}` : "Saldo Exacto"}).`
+      );
+      setSettlingBudget(null);
+      setTimeout(() => setStatusMsg(null), 5000);
+    } catch {
+      alert("No se pudo liquidar el viático en el servidor.");
+    } finally {
+      setIsSettling(false);
+    }
   };
 
   const handleOpenCreateBudgetModal = () => {
@@ -1183,11 +1249,21 @@ export function TravelBudgets({
                       <td className="py-3 px-4 text-center">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-micro font-bold uppercase tracking-wide ${
                           b.status === 'Activo' ? 'bg-success-soft text-success-fg' :
+                          b.status === 'Liquidado' ? 'bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800' :
                           b.status === 'Anulado' ? 'bg-surface-2 text-ink-subtle border border-line' :
                           'bg-danger-soft text-danger-fg'
                         }`}>
                           {b.status}
                         </span>
+                        {b.status === 'Liquidado' && b.settlementType && (
+                          <div className="text-[10px] font-mono text-ink-subtle mt-0.5">
+                            {b.settlementType === 'DEVOLUCION'
+                              ? `Dev. S/ ${Number(b.settlementAmount || 0).toFixed(2)}`
+                              : b.settlementType === 'REEMBOLSO'
+                              ? `Reemb. S/ ${Number(b.settlementAmount || 0).toFixed(2)}`
+                              : 'Exacto'}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <div className="inline-flex items-center justify-center gap-1.5">
@@ -1215,8 +1291,17 @@ export function TravelBudgets({
                           >
                             <FileSpreadsheet className="w-3.5 h-3.5" />
                           </button>
-                          {b.status !== 'Anulado' && (
+                          {b.status !== 'Anulado' && b.status !== 'Liquidado' && (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenSettleModal(b)}
+                                title="Liquidar / Cerrar Viático (Devolución o Reembolso)"
+                                className="px-2 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Liquidar</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleStartEditBudget(b)}
@@ -2427,6 +2512,173 @@ export function TravelBudgets({
                   );
                 })()}
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      {/* MODAL 6: Liquidar / Cerrar Viático (Devolución o Reembolso) */}
+      <AnimatePresence>
+        {settlingBudget && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="bg-surface border border-line rounded-3xl w-full max-w-lg p-6 relative text-left shadow-2xl space-y-4"
+            >
+              <button
+                type="button"
+                onClick={() => setSettlingBudget(null)}
+                className="absolute top-4 right-4 text-ink-subtle hover:text-ink cursor-pointer p-1.5 rounded-xl hover:bg-surface-2"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand-fg text-xs font-mono font-extrabold">
+                    {settlingBudget.id}
+                  </span>
+                  <h3 className="font-bold text-base text-ink font-display">Liquidar y Cerrar Viático</h3>
+                </div>
+                <p className="text-xs text-ink-subtle mt-1">Vendedor: <strong className="text-ink">{settlingBudget.seller}</strong></p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="bg-surface-2/60 p-3 rounded-xl border border-line/60">
+                  <span className="text-[10px] font-bold text-ink-subtle uppercase block">ASIGNADO</span>
+                  <span className="text-sm font-black font-mono text-ink">S/ {settlingBudget.assigned.toFixed(2)}</span>
+                </div>
+                <div className="bg-surface-2/60 p-3 rounded-xl border border-line/60">
+                  <span className="text-[10px] font-bold text-ink-subtle uppercase block">SUSTENTADO</span>
+                  <span className="text-sm font-black font-mono text-warning-fg">S/ {settlingBudget.spent.toFixed(2)}</span>
+                </div>
+                <div className="bg-surface-2/60 p-3 rounded-xl border border-line/60">
+                  <span className="text-[10px] font-bold text-ink-subtle uppercase block">
+                    {settlingBudget.balance > 0 ? "A DEVOLVER" : settlingBudget.balance < 0 ? "A REEMBOLSAR" : "EXACTO"}
+                  </span>
+                  <span className={`text-sm font-black font-mono ${settlingBudget.balance < 0 ? "text-danger-fg" : "text-brand-fg"}`}>
+                    S/ {Math.abs(settlingBudget.balance).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {(() => {
+                const pendingCnt = getExpensesForBudget(settlingBudget).filter((ex) => ex.approvalStatus === "Pendiente").length;
+                if (pendingCnt > 0) {
+                  return (
+                    <div className="p-3 bg-warning-soft/50 border border-warning/40 text-warning-fg rounded-2xl text-xs font-semibold flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        Hay <strong>{pendingCnt} comprobante(s) en estado Pendiente</strong>. Revísalos en &quot;Sustentos de Vendedores&quot; (Aprobar, Observar o Rechazar) antes de cerrar este viático.
+                      </span>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+
+              <form onSubmit={handleConfirmSettlement} className="space-y-3">
+                <div className="p-3 rounded-2xl border border-line bg-surface-2/40 text-xs">
+                  {settlingBudget.balance > 0 ? (
+                    <p className="font-semibold text-ink">
+                      Sobró dinero (<strong className="font-mono text-brand-fg">S/ {settlingBudget.balance.toFixed(2)}</strong>): registra la <strong>Devolución del vendedor</strong> para cerrar en S/ 0.00.
+                    </p>
+                  ) : settlingBudget.balance < 0 ? (
+                    <p className="font-semibold text-ink">
+                      El vendedor gastó de más (<strong className="font-mono text-danger-fg">S/ {Math.abs(settlingBudget.balance).toFixed(2)}</strong>): registra el <strong>Reembolso al vendedor</strong> para cerrar en S/ 0.00.
+                    </p>
+                  ) : (
+                    <p className="font-semibold text-success-fg">
+                      Rendición exacta (S/ 0.00 de diferencia). Listo para cerrar.
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-bold text-ink-muted uppercase block">Fecha de Liquidación</label>
+                    <input
+                      type="date"
+                      required
+                      value={settlementDate}
+                      onChange={(e) => setSettlementDate(e.target.value)}
+                      className="w-full mt-1 bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-mono text-ink focus:outline-none"
+                    />
+                  </div>
+
+                  {Math.abs(settlingBudget.balance) > 0.009 && (
+                    <div>
+                      <label className="text-[11px] font-bold text-ink-muted uppercase block">
+                        {settlingBudget.balance > 0 ? "Medio de Devolución" : "Medio de Reembolso"}
+                      </label>
+                      <select
+                        value={settlementMethod}
+                        onChange={(e) => setSettlementMethod(e.target.value)}
+                        className="w-full mt-1 bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-semibold text-ink focus:outline-none"
+                      >
+                        {settlingBudget.balance > 0 ? (
+                          <>
+                            <option value="Transferencia / Depósito a Empresa">Transferencia / Depósito a Empresa</option>
+                            <option value="Yape / Plin Empresa">Yape / Plin Empresa</option>
+                            <option value="Efectivo a Caja Chica">Efectivo a Caja Chica</option>
+                            <option value="Descuento por Planilla / Comisiones">Descuento por Planilla / Comisiones</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="Transferencia a Cuenta del Vendedor">Transferencia a Cuenta del Vendedor</option>
+                            <option value="Yape / Plin">Yape / Plin</option>
+                            <option value="Efectivo desde Caja Chica">Efectivo desde Caja Chica</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {Math.abs(settlingBudget.balance) > 0.009 && (
+                  <div>
+                    <label className="text-[11px] font-bold text-ink-muted uppercase block">N° Operación / Recibo</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. OP-491820 / REC-0012"
+                      value={settlementReference}
+                      onChange={(e) => setSettlementReference(e.target.value)}
+                      className="w-full mt-1 bg-surface-2 border-none rounded-xl px-3 py-2 text-xs font-mono text-ink focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[11px] font-bold text-ink-muted uppercase block">Observación de Cierre (Opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Liquidado conforme con voucher adjunto"
+                    value={settlementNotes}
+                    onChange={(e) => setSettlementNotes(e.target.value)}
+                    className="w-full mt-1 bg-surface-2 border-none rounded-xl px-3 py-2 text-xs text-ink focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSettlingBudget(null)}
+                    className="flex-1 py-2.5 rounded-xl bg-surface-2 text-ink text-xs font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSettling}
+                    className="btn-primary flex-1 py-2.5 text-xs gap-1.5 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{isSettling ? "Cerrando..." : "Confirmar Liquidación y Cerrar"}</span>
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

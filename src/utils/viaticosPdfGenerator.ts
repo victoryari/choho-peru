@@ -401,6 +401,22 @@ export function generateViaticosLiquidationPDF(params: {
     y += sumRowH;
   }
 
+  if (budget.status === "Liquidado") {
+    const settleLabel =
+      budget.settlementType === "DEVOLUCION"
+        ? `LIQUIDADO · Devolución (${budget.settlementMethod || "Registrada"}${budget.settlementReference ? ` · Op. ${budget.settlementReference}` : ""})`
+        : budget.settlementType === "REEMBOLSO"
+        ? `LIQUIDADO · Reembolso (${budget.settlementMethod || "Pagado"}${budget.settlementReference ? ` · Op. ${budget.settlementReference}` : ""})`
+        : "LIQUIDADO · Saldo Exacto S/ 0.00";
+    doc.setFillColor(219, 234, 254);
+    doc.rect(margin, y + 2, contentWidth, 6, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.setTextColor(30, 64, 175);
+    doc.text(settleLabel, pageWidth / 2, y + 6, { align: "center" });
+    y += 9;
+  }
+
   // Firmas al pie
   const sigY = Math.max(y + 18, pageHeight - 20);
   doc.setDrawColor(40, 40, 40);

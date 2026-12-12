@@ -401,6 +401,36 @@ const PATCHES: Array<{ nombre: string; sql: string; silencioso: boolean }> = [
     sql: "ALTER TABLE travel_budgets ADD COLUMN liquidationDate VARCHAR(20) NULL",
     silencioso: true
   },
+  {
+    nombre: "travel_budgets.settlementType",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settlementType VARCHAR(30) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.settlementAmount",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settlementAmount DECIMAL(12,2) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.settlementMethod",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settlementMethod VARCHAR(100) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.settlementReference",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settlementReference VARCHAR(120) NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.settlementNotes",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settlementNotes TEXT NULL",
+    silencioso: true
+  },
+  {
+    nombre: "travel_budgets.settledBy",
+    sql: "ALTER TABLE travel_budgets ADD COLUMN settledBy VARCHAR(150) NULL",
+    silencioso: true
+  },
 
   // --- Campos para cotizaciones comerciales y contacto WhatsApp ---
   {

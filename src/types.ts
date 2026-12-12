@@ -200,7 +200,7 @@ export interface TravelBudget {
   assigned: number;
   spent: number;
   balance: number;
-  status: 'Activo' | 'Crítico' | 'Agotado' | 'Anulado';
+  status: 'Activo' | 'Crítico' | 'Agotado' | 'Anulado' | 'Liquidado';
   assignedDate?: string;
   dueDate?: string;
   daysLimit?: number;
@@ -209,6 +209,12 @@ export interface TravelBudget {
   departureDate?: string;
   returnDate?: string;
   liquidationDate?: string;
+  settlementType?: 'EXACTO' | 'DEVOLUCION' | 'REEMBOLSO';
+  settlementAmount?: number;
+  settlementMethod?: string;
+  settlementReference?: string;
+  settlementNotes?: string;
+  settledBy?: string;
   notes?: string;
   createdBy?: string;
 }

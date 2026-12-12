@@ -2281,13 +2281,19 @@ app.put("/api/travel-budgets/:id", async (req, res) => {
       departureDate: b.departureDate !== undefined ? b.departureDate : (current?.departureDate ?? ""),
       returnDate: b.returnDate !== undefined ? b.returnDate : (current?.returnDate ?? ""),
       liquidationDate: b.liquidationDate !== undefined ? b.liquidationDate : (current?.liquidationDate ?? ""),
+      settlementType: b.settlementType !== undefined ? b.settlementType : (current?.settlementType ?? null),
+      settlementAmount: b.settlementAmount !== undefined ? Number(b.settlementAmount) : (current?.settlementAmount !== null && current?.settlementAmount !== undefined ? Number(current.settlementAmount) : null),
+      settlementMethod: b.settlementMethod !== undefined ? b.settlementMethod : (current?.settlementMethod ?? null),
+      settlementReference: b.settlementReference !== undefined ? b.settlementReference : (current?.settlementReference ?? null),
+      settlementNotes: b.settlementNotes !== undefined ? b.settlementNotes : (current?.settlementNotes ?? null),
+      settledBy: b.settledBy !== undefined ? b.settledBy : (current?.settledBy ?? null),
       notes: b.notes !== undefined ? b.notes : (current?.notes ?? ""),
       createdBy: current?.createdBy ?? b.createdBy ?? "Administración"
     };
 
     await pool.query(
       `UPDATE travel_budgets
-       SET seller = ?, sellerEmail = ?, assigned = ?, spent = ?, balance = ?, status = ?, dueDate = ?, daysLimit = ?, originCity = ?, destinationCity = ?, departureDate = ?, returnDate = ?, liquidationDate = ?, notes = ?
+       SET seller = ?, sellerEmail = ?, assigned = ?, spent = ?, balance = ?, status = ?, dueDate = ?, daysLimit = ?, originCity = ?, destinationCity = ?, departureDate = ?, returnDate = ?, liquidationDate = ?, settlementType = ?, settlementAmount = ?, settlementMethod = ?, settlementReference = ?, settlementNotes = ?, settledBy = ?, notes = ?
        WHERE id = ?`,
       [
         updated.seller,
@@ -2303,6 +2309,12 @@ app.put("/api/travel-budgets/:id", async (req, res) => {
         updated.departureDate || null,
         updated.returnDate || null,
         updated.liquidationDate || null,
+        updated.settlementType || null,
+        updated.settlementAmount,
+        updated.settlementMethod || null,
+        updated.settlementReference || null,
+        updated.settlementNotes || null,
+        updated.settledBy || null,
         updated.notes,
         id
       ]

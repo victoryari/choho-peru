@@ -376,9 +376,9 @@ export function ExpensesManager({
   const totalPendiente = visibleExpenses.filter(e => e.approvalStatus === "Pendiente").reduce((acc, curr) => acc + curr.amount, 0);
   const validadosCount = visibleExpenses.filter(e => e.sunatStatus === "ACEPTADO").length;
 
-  // Presupuestos de viáticos independientes asignados al vendedor actual (excluye anulados)
+  // Presupuestos de viáticos independientes asignados al vendedor actual (excluye anulados y liquidados)
   const rawMyBudgets = (travelBudgets || []).filter((b) => {
-    if (b.status === "Anulado") return false;
+    if (b.status === "Anulado" || b.status === "Liquidado") return false;
     const matchEmail = currentUserEmail && b.sellerEmail && b.sellerEmail.toLowerCase() === currentUserEmail.toLowerCase();
     const matchName = (b.seller || "").trim().toLowerCase() === (currentUserName || "").trim().toLowerCase();
     return matchEmail || matchName;
