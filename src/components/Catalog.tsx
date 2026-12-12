@@ -179,7 +179,7 @@ export function Catalog({ products, categorias, onSelectProduct, onQuickAdd }: C
               >
                 {/* Image panel */}
                 <div>
-                  <div className="relative aspect-[4/3] max-h-32 bg-surface-2 rounded-xl flex items-center justify-center p-2 mb-2.5 overflow-hidden border-none">
+                  <div className="relative w-full h-32 bg-surface-2 rounded-xl flex items-center justify-center p-2 mb-2.5 overflow-hidden border-none">
                     <ProtectedImage
                       src={product.img}
                       alt={product.name}
