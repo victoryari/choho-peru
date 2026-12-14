@@ -1089,7 +1089,7 @@ export function AdminPanel({
   return (
     <div className="space-y-6 text-left">
       {/* Title Panel */}
-      <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs flex flex-col 2xl:flex-row justify-between items-start 2xl:items-center gap-4">
         <div>
           <h3 className="font-extrabold text-base font-display flex items-center gap-2 text-ink">
             <Settings className="w-5 h-5 text-brand-fg" />
@@ -1098,7 +1098,7 @@ export function AdminPanel({
         </div>
 
         {/* Tab selection buttons */}
-        <div className="flex flex-wrap bg-surface-2 dark:bg-surface border border-line p-1.5 rounded-2xl w-full lg:w-auto shrink-0 gap-1">
+        <div className="flex flex-wrap bg-surface-2 dark:bg-surface border border-line p-1.5 rounded-2xl w-full 2xl:w-auto max-w-full gap-1">
           <button type="button"
             onClick={() => setAdminTab("users")}
             className={`flex-1 lg:flex-none px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
