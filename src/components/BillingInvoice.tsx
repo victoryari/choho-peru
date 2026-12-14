@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Receipt, FileText, CheckCircle2, RefreshCw, Send, ShieldCheck, Download, Printer, Search, ArrowRightLeft, Truck, Check, FileCode2, ShoppingCart, Plus, Minus, Trash2, UserSearch, AlertCircle, Gift, Calendar, FileCheck2, Sparkles } from "lucide-react";
+import { Receipt, FileText, CheckCircle2, RefreshCw, Send, ShieldCheck, Download, Printer, Search, ArrowRightLeft, Truck, Check, FileCode2, ShoppingCart, Plus, Minus, Trash2, UserSearch, AlertCircle, Gift, Calendar, FileCheck2, Sparkles, X } from "lucide-react";
 import { Quote, Product, User } from "../types";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -115,6 +115,10 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
   // Payment Setup
   const [paymentType, setPaymentType] = useState("Contado");
   const [creditQuotas, setCreditQuotas] = useState<{amount: number, date: string}[]>([]);
+  const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
+  const [modalQuotaCount, setModalQuotaCount] = useState("1");
+  const [modalCreditDays, setModalCreditDays] = useState("15");
+  const [modalStartDate, setModalStartDate] = useState(() => new Date().toISOString().split("T")[0]);
 
   // Notas Setup State
   const [referenceId, setReferenceId] = useState("");
@@ -177,25 +181,52 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
     }
   }, [posTotal]);
 
-  const handlePaymentTypeChange = (type: string) => {
-    setPaymentType(type);
-    if (type.startsWith("Crédito")) {
-      const numQuotas = parseInt(type.split(" ")[1]) || 1;
-      const amountPerQuota = parseFloat((posTotal / numQuotas).toFixed(2));
-      const quotas = [];
-      const today = new Date();
-      for (let i = 0; i < numQuotas; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() + (30 * (i + 1))); // Add 30 days per quota by default
-        quotas.push({
-          amount: i === numQuotas - 1 ? parseFloat((posTotal - (amountPerQuota * (numQuotas - 1))).toFixed(2)) : amountPerQuota,
-          date: d.toISOString().split("T")[0]
-        });
-      }
-      setCreditQuotas(quotas);
-    } else {
-      setCreditQuotas([]);
+  const buildQuotasList = (numQuotas: number, intervalDays: number, startDateStr: string) => {
+    const safeCount = Math.max(1, numQuotas);
+    const safeDays = Math.max(1, intervalDays);
+    const baseDate = startDateStr ? new Date(startDateStr + "T12:00:00") : new Date();
+    const amountPerQuota = parseFloat((posTotal / safeCount).toFixed(2));
+    const quotas: { amount: number; date: string }[] = [];
+    for (let i = 0; i < safeCount; i++) {
+      const d = new Date(baseDate);
+      d.setDate(d.getDate() + safeDays * (i + 1));
+      quotas.push({
+        amount:
+          i === safeCount - 1
+            ? parseFloat((posTotal - amountPerQuota * (safeCount - 1)).toFixed(2))
+            : amountPerQuota,
+        date: d.toISOString().split("T")[0],
+      });
     }
+    return quotas;
+  };
+
+  const handlePaymentTypeChange = (type: string, openModal = true, defaultDays = 30) => {
+    if (type.startsWith("Crédito")) {
+      setPaymentType("Crédito");
+      if (creditQuotas.length === 0 || !openModal) {
+        setModalQuotaCount("1");
+        setModalCreditDays(String(defaultDays));
+        setCreditQuotas(buildQuotasList(1, defaultDays, modalStartDate));
+      }
+      if (openModal) {
+        setIsCreditModalOpen(true);
+      }
+    } else {
+      setPaymentType("Contado");
+      setCreditQuotas([]);
+      setIsCreditModalOpen(false);
+    }
+  };
+
+  const handleGenerateModalQuotas = () => {
+    const count = parseInt(modalQuotaCount, 10) || 1;
+    const days = parseInt(modalCreditDays, 10) || 15;
+    setCreditQuotas(buildQuotasList(count, days, modalStartDate));
+  };
+
+  const removeQuota = (index: number) => {
+    setCreditQuotas((prev) => prev.filter((_, i) => i !== index));
   };
 
   const updateQuota = (index: number, field: 'amount' | 'date', value: any) => {
@@ -228,7 +259,7 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
       if (q.clientDoc && q.clientDoc.length === 11) setDocType("01");
 
       if (q.paymentType === "Crédito") {
-        handlePaymentTypeChange("Crédito 1 Cuota");
+        handlePaymentTypeChange("Crédito", false, q.creditDays || 15);
       } else {
         setPaymentType("Contado");
         setCreditQuotas([]);
@@ -980,57 +1011,42 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
 
                     <div className="col-span-2 space-y-1">
                       <label className="text-[11px] text-ink-muted font-semibold uppercase block">Condición de Pago</label>
-                      <select
-                        value={paymentType}
-                        onChange={(e) => handlePaymentTypeChange(e.target.value)}
-                        className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
-                      >
-                        <option value="Contado">Al Contado</option>
-                        <option value="Crédito 1 Cuota">Crédito - 1 Cuota</option>
-                        <option value="Crédito 2 Cuotas">Crédito - 2 Cuotas</option>
-                        <option value="Crédito 3 Cuotas">Crédito - 3 Cuotas</option>
-                        <option value="Crédito 4 Cuotas">Crédito - 4 Cuotas</option>
-                      </select>
+                      <div className="flex gap-2">
+                        <select
+                          value={paymentType.startsWith("Crédito") ? "Crédito" : "Contado"}
+                          onChange={(e) => handlePaymentTypeChange(e.target.value, true)}
+                          className="flex-1 bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                        >
+                          <option value="Contado">Al Contado</option>
+                          <option value="Crédito">Crédito</option>
+                        </select>
+                        {paymentType.startsWith("Crédito") && (
+                          <button
+                            type="button"
+                            onClick={() => setIsCreditModalOpen(true)}
+                            className="px-3 py-2 rounded-xl bg-brand/10 border border-brand/25 text-brand-fg hover:bg-brand/20 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                          >
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span>Cuotas ({creditQuotas.length})</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {creditQuotas.length > 0 && (
-                    <div className="bg-surface-2/80 border border-line p-3 rounded-xl space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-ink-muted uppercase flex items-center gap-1 tracking-wider">
-                          <Calendar className="w-3 h-3 text-brand-fg" /> Cuotas (SUNAT)
-                        </span>
-                        <span className="text-[10px] font-mono text-ink-subtle">
-                          Suma:{" "}
-                          <strong className={Math.abs(creditQuotas.reduce((a, c) => a + c.amount, 0) - posTotal) > 0.05 ? "text-danger-fg" : "text-success-fg"}>
-                            {creditQuotas.reduce((a, c) => a + c.amount, 0).toFixed(2)}
-                          </strong>{" "}
-                          / {posTotal.toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        {creditQuotas.map((q, idx) => (
-                          <div key={idx} className="flex gap-1.5 items-center">
-                            <span className="text-[10px] font-bold text-ink-muted w-7 font-mono">C{idx + 1}</span>
-                            <input
-                              type="date"
-                              value={q.date}
-                              onChange={(e) => updateQuota(idx, "date", e.target.value)}
-                              className="flex-1 bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-mono focus-visible:outline-none"
-                            />
-                            <div className="flex items-center bg-surface border border-line rounded-lg px-2 py-1">
-                              <span className="text-[10px] text-ink-subtle mr-1 font-mono">{currency === "PEN" ? "S/" : "$"}</span>
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={q.amount}
-                                onChange={(e) => updateQuota(idx, "amount", parseFloat(e.target.value) || 0)}
-                                className="w-16 bg-transparent border-none outline-none text-[11px] text-right text-ink font-mono font-bold"
-                              />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                  {paymentType.startsWith("Crédito") && (
+                    <div className="bg-surface-2/80 border border-line px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-ink-muted">
+                        Crédito en <strong className="text-ink font-mono">{creditQuotas.length}</strong> cuota(s)
+                        {creditQuotas.length > 0 && ` · Último venc. ${creditQuotas[creditQuotas.length - 1].date}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCreditModalOpen(true)}
+                        className="text-brand-fg font-bold hover:underline cursor-pointer shrink-0"
+                      >
+                        Editar
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1545,8 +1561,183 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
             )}
           </div>
         )}
-
       </div>
+
+      {/* MODAL DE CUOTAS DE CRÉDITO (CPE NEGOCIABLE SUNAT) */}
+      {isCreditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface border border-line rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface-2/60">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-brand-fg" />
+                <h4 className="text-sm font-extrabold text-ink font-display">
+                  Información de Pago para CPE Negociable (Crédito)
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreditModalOpen(false)}
+                className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Tabla de Cuotas */}
+              <div className="border border-line rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-surface-2 border-b border-line text-[10px] uppercase text-ink-subtle font-bold tracking-wider">
+                    <tr>
+                      <th className="p-2.5 w-10 text-center"></th>
+                      <th className="p-2.5">Condición / Cuota</th>
+                      <th className="p-2.5 w-36 text-right">Importe ({currency === "PEN" ? "S/" : "$"})</th>
+                      <th className="p-2.5 w-40">Fecha Pago</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs divide-y divide-line">
+                    {creditQuotas.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-6 text-center text-ink-subtle text-xs">
+                          No hay cuotas generadas. Usa los campos inferiores para generarlas.
+                        </td>
+                      </tr>
+                    ) : (
+                      creditQuotas.map((q, idx) => (
+                        <tr key={idx} className="hover:bg-surface-2/40">
+                          <td className="p-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => removeQuota(idx)}
+                              className="p-1 rounded-lg text-ink-subtle hover:text-danger-fg hover:bg-danger-soft cursor-pointer"
+                              title="Eliminar cuota"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                          <td className="p-2 font-bold text-ink font-mono">
+                            Cuota {String(idx + 1).padStart(3, "0")}
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={q.amount}
+                              onChange={(e) => updateQuota(idx, "amount", parseFloat(e.target.value) || 0)}
+                              className="w-full bg-surface-2 border border-line rounded-lg px-2.5 py-1.5 text-right font-mono font-bold text-xs text-ink focus:outline-none focus:border-brand/50"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="date"
+                              value={q.date}
+                              onChange={(e) => updateQuota(idx, "date", e.target.value)}
+                              className="w-full bg-surface-2 border border-line rounded-lg px-2.5 py-1.5 font-mono text-xs text-ink focus:outline-none focus:border-brand/50"
+                            />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Generador de cuotas: Nro. Cuotas | Nro. Días | F. Inicio | Agregar */}
+              <div className="bg-surface-2/70 border border-line rounded-xl p-3.5 grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[10px] font-bold text-ink-muted uppercase block">Nro. Cuotas</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="48"
+                    value={modalQuotaCount}
+                    onChange={(e) => setModalQuotaCount(e.target.value)}
+                    className="w-full bg-surface border border-line rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-ink focus:outline-none focus:border-brand/50"
+                  />
+                </div>
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[10px] font-bold text-ink-muted uppercase block">Nro. Días</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={modalCreditDays}
+                    onChange={(e) => setModalCreditDays(e.target.value)}
+                    className="w-full bg-surface border border-line rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-ink focus:outline-none focus:border-brand/50"
+                  />
+                </div>
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="text-[10px] font-bold text-ink-muted uppercase block">F. Inicio</label>
+                  <input
+                    type="date"
+                    value={modalStartDate}
+                    onChange={(e) => setModalStartDate(e.target.value)}
+                    className="w-full bg-surface border border-line rounded-lg px-2.5 py-1.5 text-xs font-mono text-ink focus:outline-none focus:border-brand/50"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-2">
+                  <button
+                    type="button"
+                    onClick={handleGenerateModalQuotas}
+                    className="w-full px-3 py-1.5 rounded-lg bg-brand text-brand-contrast hover:bg-brand/90 text-xs font-bold cursor-pointer"
+                  >
+                    Agregar
+                  </button>
+                </div>
+              </div>
+
+              {/* Resumen Suma vs Total */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-line text-xs">
+                <div className="font-mono text-ink-muted">
+                  Suma cuotas:{" "}
+                  <strong
+                    className={
+                      Math.abs(creditQuotas.reduce((a, c) => a + c.amount, 0) - posTotal) > 0.05
+                        ? "text-danger-fg"
+                        : "text-success-fg"
+                    }
+                  >
+                    {currency === "PEN" ? "S/" : "$"} {creditQuotas.reduce((a, c) => a + c.amount, 0).toFixed(2)}
+                  </strong>{" "}
+                  / {currency === "PEN" ? "S/" : "$"} {posTotal.toFixed(2)}
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentType("Contado");
+                      setCreditQuotas([]);
+                      setIsCreditModalOpen(false);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-line bg-surface-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    Volver a Contado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sum = creditQuotas.reduce((a, c) => a + c.amount, 0);
+                      if (creditQuotas.length === 0) {
+                        alert("Debe generar al menos una cuota para crédito.");
+                        return;
+                      }
+                      if (posTotal > 0 && Math.abs(sum - posTotal) > 0.05) {
+                        alert(`La suma de las cuotas (${sum.toFixed(2)}) debe coincidir con el total (${posTotal.toFixed(2)}).`);
+                        return;
+                      }
+                      setIsCreditModalOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-brand text-brand-contrast hover:bg-brand/90 text-xs font-bold cursor-pointer"
+                  >
+                    Confirmar Cuotas
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
