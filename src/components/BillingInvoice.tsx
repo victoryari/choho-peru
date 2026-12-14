@@ -91,15 +91,20 @@ function getAmountInWords(amount: number, currency: string = "PEN"): string {
 }
 
 export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdateProduct, users = [], onInvoiceIssued }: BillingInvoiceProps) {
-  const [activeTab, setActiveTab] = useState<"pos" | "notas" | "guias">("pos");
+  const [activeTab, setActiveTab] = useState<"pos" | "notas" | "guias" | "emitidos">("pos");
   const [activeStep, setActiveStep] = useState<"setup" | "signing" | "done">("setup");
   
   const [issuedInvoices, setIssuedInvoices] = useState<IssuedInvoice[]>([]);
+  const [invoiceSearch, setInvoiceSearch] = useState("");
   
   // POS States
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [clientDocPos, setClientDocPos] = useState("");
   const [clientNamePos, setClientNamePos] = useState("");
+  const [clientAddressPos, setClientAddressPos] = useState("");
+  const [clientSunatVerified, setClientSunatVerified] = useState(false);
+  const [billingNotes, setBillingNotes] = useState("");
   const [isSearchingClient, setIsSearchingClient] = useState(false);
   const [loadedQuoteId, setLoadedQuoteId] = useState<string>("");
   const [searchProductQuery, setSearchProductQuery] = useState("");
@@ -201,21 +206,29 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
     setLoadedQuoteId(quoteId);
     if (!quoteId) {
       setCart([]);
+      setQtyDrafts({});
       setClientDocPos("");
       setClientNamePos("");
+      setClientAddressPos("");
+      setClientSunatVerified(false);
+      setBillingNotes("");
       return;
     }
     const q = quotes.find(x => x.id === quoteId);
     if (q) {
       setClientDocPos(q.clientDoc);
       setClientNamePos(q.clientName);
+      setClientAddressPos(q.clientAddress || "");
+      setClientSunatVerified(false);
+      setBillingNotes(`Ref. Cotización ${q.id}${q.transportAgencyName ? ` · Agencia: ${q.transportAgencyName}` : ""}`);
       setCart(q.items.map(i => ({ sku: i.sku, name: i.name, qty: i.qty, price: i.price, isFree: false })));
+      setQtyDrafts({});
       // Auto select boleta if DNI, factura if RUC
       if (q.clientDoc && q.clientDoc.length === 8) setDocType("03");
       if (q.clientDoc && q.clientDoc.length === 11) setDocType("01");
 
       if (q.paymentType === "Crédito") {
-        handlePaymentTypeChange("Crédito 30d");
+        handlePaymentTypeChange("Crédito 1 Cuota");
       } else {
         setPaymentType("Contado");
         setCreditQuotas([]);
@@ -232,15 +245,24 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
     }
     
     setIsSearchingClient(true);
+    setClientSunatVerified(false);
     try {
       const endpoint = cleanDoc.length === 8 ? `/api/reniec/${cleanDoc}` : `/api/sunat/${cleanDoc}`;
       const res = await fetch(endpoint);
       
       if (res.ok) {
         const data = await res.json();
-        if (data.businessName) setClientNamePos(data.businessName);
-        else if (data.name) setClientNamePos(data.name);
-        else setClientNamePos(""); // Fallback just in case
+        if (data.businessName) {
+          setClientNamePos(data.businessName);
+          setClientAddressPos(data.address || "");
+          setClientSunatVerified(true);
+        } else if (data.name) {
+          setClientNamePos(data.name);
+          setClientAddressPos(data.address || "");
+          setClientSunatVerified(true);
+        } else {
+          setClientNamePos("");
+        }
       } else {
         alert("No se encontró el documento o hubo un error con la API.");
       }
@@ -690,59 +712,134 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
     URL.revokeObjectURL(url);
   };
 
+  const todayDisplay = new Date().toLocaleDateString("es-PE");
+  const nextSeqEstimate = String(issuedInvoices.length + 1).padStart(6, "0");
+  const activeSeries = docType === "01" ? "F001" : "B001";
+  const filteredIssuedInvoices = useMemo(() => {
+    const q = invoiceSearch.trim().toLowerCase();
+    if (!q) return issuedInvoices;
+    return issuedInvoices.filter(
+      (inv) =>
+        inv.id.toLowerCase().includes(q) ||
+        inv.clientName.toLowerCase().includes(q) ||
+        (inv.clientDoc || "").toLowerCase().includes(q)
+    );
+  }, [issuedInvoices, invoiceSearch]);
+
   return (
-    <div className="space-y-6 text-left">
-      {/* Electronic Billing Title Panel */}
-      <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h3 className="font-extrabold text-base font-display flex items-center gap-2 text-ink">
-            <Receipt className="w-5 h-5 text-brand-fg" />
-            Punto de Venta / Facturación SUNAT
-          </h3>
-        </div>
-        
-        {/* Quick status counters */}
+    <div className="space-y-4 text-left pb-10">
+      {/* 1. CABECERA ERP UNIFICADA */}
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="bg-brand-soft border border-brand/20 rounded-xl px-4 py-2 text-right">
-            <div className="text-[10px] font-bold text-brand-fg uppercase tracking-wider">Por Facturar</div>
-            <div className="text-sm font-mono font-extrabold text-brand-fg">{pendingQuotes.length} Cotiz.</div>
+          <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand-fg shrink-0">
+            <Receipt className="w-5 h-5" />
           </div>
-          <div className="bg-surface-2 border border-line rounded-xl px-4 py-2 text-right">
-            <div className="text-[10px] font-bold text-ink-subtle uppercase tracking-wider">Emitidos</div>
-            <div className="text-sm font-mono font-extrabold text-ink">{issuedInvoices.length} Docs</div>
+          <div>
+            <h3 className="font-extrabold text-base font-display text-ink">
+              Facturación Electrónica SUNAT · ERP
+            </h3>
+            <p className="text-[11px] text-ink-muted font-mono">
+              Estándar UBL 2.1 · Serie activa: <strong className="text-brand-fg">{activeSeries}</strong> · Correlativo estimado {activeSeries}-{nextSeqEstimate}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {pendingQuotes.length > 0 && (
+            <div className="bg-brand-soft border border-brand/25 rounded-xl px-3 py-1.5 flex items-center gap-2">
+              <FileCheck2 className="w-3.5 h-3.5 text-brand-fg" />
+              <span className="text-[11px] font-extrabold text-brand-fg">
+                {pendingQuotes.length} Cotiz. Aprobada{pendingQuotes.length > 1 ? "s" : ""} por Facturar
+              </span>
+            </div>
+          )}
+
+          {/* Segmented ERP Navigation */}
+          <div className="flex flex-wrap bg-surface-2 border border-line p-1 rounded-xl gap-1">
+            <button
+              type="button"
+              onClick={() => { setActiveTab("pos"); setActiveStep("setup"); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === "pos"
+                  ? "bg-brand text-brand-contrast shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>Nueva Emisión</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab("notas"); setActiveStep("setup"); setFoundReference(null); setReferenceId(""); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === "notas"
+                  ? "bg-brand text-brand-contrast shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+              <span>Notas Electrónicas</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab("guias"); setActiveStep("setup"); setFoundReference(null); setReferenceId(""); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === "guias"
+                  ? "bg-brand text-brand-contrast shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5" />
+              <span>Guías Remisión</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("emitidos")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === "emitidos"
+                  ? "bg-brand text-brand-contrast shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Comprobantes Emitidos ({issuedInvoices.length})</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Pending Approved Quotes Banner (Quick Flow) */}
-      {pendingQuotes.length > 0 && (
-        <div className="bg-brand-soft/50 border border-brand/25 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-brand/15 text-brand-fg flex items-center justify-center shrink-0">
-              <FileCheck2 className="w-5 h-5" />
+      {/* 2. BARRA IMPORTAR COTIZACIÓN APROBADA */}
+      {activeTab === "pos" && activeStep === "setup" && (
+        <div className="bg-brand-soft/45 border border-brand/25 rounded-2xl p-3.5 sm:px-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-brand/15 text-brand-fg flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-xs font-bold text-ink flex items-center gap-2">
-                <span>{pendingQuotes.length} cotización{pendingQuotes.length > 1 ? 'es' : ''} aprobada{pendingQuotes.length > 1 ? 's' : ''} esperando emisión</span>
-                <span className="text-[10px] bg-brand text-brand-contrast px-2 py-0.5 rounded-full font-bold">Flujo Comercial</span>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-ink flex items-center gap-2 flex-wrap">
+                <span>Importar Cotización Aprobada</span>
+                <span className="text-[10px] bg-brand text-brand-contrast px-2 py-0.5 rounded-full font-bold">
+                  {pendingQuotes.length} disponible{pendingQuotes.length === 1 ? "" : "s"}
+                </span>
               </div>
-              <div className="text-[11px] text-ink-muted mt-0.5">
-                {loadedQuoteId 
-                  ? `Cotización activa en POS: ${loadedQuoteId}`
-                  : "Selecciona una cotización aprobada para cargar cliente y productos directamente al POS."}
-              </div>
+              <p className="text-[11px] text-ink-muted truncate">
+                {loadedQuoteId
+                  ? `Cotización cargada en comprobante: ${loadedQuoteId}`
+                  : "Selecciona una cotización aprobada para cargar receptor, productos, precios y forma de pago."}
+              </p>
             </div>
           </div>
+
           <div className="flex items-center gap-2 w-full md:w-auto">
             <select
               value={loadedQuoteId}
-              onChange={e => loadQuoteIntoPos(e.target.value)}
-              className="flex-1 md:w-72 bg-surface border border-line text-xs font-semibold text-ink rounded-xl px-3.5 py-2 focus:border-brand/50 focus-visible:outline-none"
+              onChange={(e) => loadQuoteIntoPos(e.target.value)}
+              className="flex-1 md:w-80 bg-surface border border-line text-xs font-semibold text-ink rounded-xl px-3.5 py-2 focus:border-brand/50 focus-visible:outline-none cursor-pointer"
             >
-              <option value="">-- Cargar Cotización Aprobada --</option>
-              {pendingQuotes.map(q => (
+              <option value="">-- Venta libre / Seleccionar Cotización Aprobada --</option>
+              {pendingQuotes.map((q) => (
                 <option key={q.id} value={q.id}>
-                  {q.id} - {q.clientName} (S/ {q.total.toFixed(2)})
+                  {q.id} · {q.clientName} (S/ {q.total.toFixed(2)})
                 </option>
               ))}
             </select>
@@ -750,7 +847,7 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
               <button
                 type="button"
                 onClick={() => loadQuoteIntoPos("")}
-                className="text-xs text-ink-subtle hover:text-danger-fg font-bold px-2 py-1.5 transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl border border-line bg-surface text-xs text-ink-muted hover:text-danger-fg font-bold transition-colors cursor-pointer shrink-0"
                 title="Limpiar cotización cargada"
               >
                 Limpiar
@@ -760,176 +857,225 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
         </div>
       )}
 
-      {/* Segmented Tabs */}
-      <div className="flex bg-surface-2 border border-line p-1.5 rounded-2xl gap-1.5 w-full max-w-xl">
-        <button
-          type="button"
-          onClick={() => { setActiveTab("pos"); setActiveStep("setup"); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "pos" 
-              ? "bg-brand text-brand-contrast shadow-sm shadow-brand/20" 
-              : "text-ink-muted hover:text-ink hover:bg-surface/60"
-          }`}
-        >
-          <ShoppingCart className="w-4 h-4" />
-          Terminal POS (Facturas/Boletas)
-        </button>
-        <button
-          type="button"
-          onClick={() => { setActiveTab("notas"); setActiveStep("setup"); setFoundReference(null); setReferenceId(""); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "notas" 
-              ? "bg-brand text-brand-contrast shadow-sm shadow-brand/20" 
-              : "text-ink-muted hover:text-ink hover:bg-surface/60"
-          }`}
-        >
-          <ArrowRightLeft className="w-4 h-4" />
-          Notas Electrónicas
-        </button>
-        <button
-          type="button"
-          onClick={() => { setActiveTab("guias"); setActiveStep("setup"); setFoundReference(null); setReferenceId(""); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeTab === "guias" 
-              ? "bg-brand text-brand-contrast shadow-sm shadow-brand/20" 
-              : "text-ink-muted hover:text-ink hover:bg-surface/60"
-          }`}
-        >
-          <Truck className="w-4 h-4" />
-          Guías Remisión
-        </button>
-      </div>
-
       {/* MAIN CONTENT AREA */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left Area: POS Setup */}
-        <div className="lg:col-span-2 space-y-4">
+      <div>
+        <div>
           
-          {/* 🛒 POS TERMINAL */}
+          {/* 3. VISTA PRINCIPAL: NUEVA EMISIÓN ERP */}
           {activeTab === "pos" && activeStep === "setup" && (
             <div className="space-y-4">
-              
-              {/* Toolbar: Load Quote & Doc Type */}
-              <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-                <div>
-                  <label className="block text-xs font-bold text-ink mb-1.5">Cargar Cotización (Opcional)</label>
-                  <select 
-                    value={loadedQuoteId} 
-                    onChange={e => loadQuoteIntoPos(e.target.value)} 
-                    className="w-full bg-surface-2 border border-line text-ink rounded-xl px-3.5 py-2.5 text-xs font-semibold focus-visible:outline-none focus:border-brand/40"
-                  >
-                    <option value="">-- Empezar Venta Libre --</option>
-                    {pendingQuotes.map(q => (
-                      <option key={q.id} value={q.id}>{q.id} - {q.clientName} (S/ {q.total.toFixed(2)})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex gap-3">
-                  <div className="flex-1">
-                    <label className="block text-xs font-bold text-ink mb-1.5">Tipo Doc.</label>
-                    <select 
-                      value={docType} 
-                      onChange={e => setDocType(e.target.value)} 
-                      className="w-full bg-surface-2 border border-line text-ink rounded-xl px-3.5 py-2.5 text-xs font-semibold focus-visible:outline-none focus:border-brand/40"
-                    >
-                      <option value="01">Factura (RUC)</option>
-                      <option value="03">Boleta (DNI)</option>
-                    </select>
+              {/* Tarjeta Cabecera Documento ERP (2 Columnas: Receptor SUNAT | Datos Comprobante) */}
+              <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* Izquierda (7 cols): Datos del Receptor (SUNAT) */}
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <UserSearch className="w-3.5 h-3.5 text-brand-fg" />
+                      <span>Datos del Receptor (SUNAT)</span>
+                    </span>
+                    {clientSunatVerified && (
+                      <span className="text-[10px] font-bold text-success-fg bg-success-soft border border-success/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3" />
+                        Validado SUNAT · ACTIVO y HABIDO
+                      </span>
+                    )}
                   </div>
-                  <div className="flex-1">
-                    <label className="block text-xs font-bold text-ink mb-1.5">Moneda</label>
-                    <select 
-                      value={currency} 
-                      onChange={e => setCurrency(e.target.value)} 
-                      className="w-full bg-surface-2 border border-line text-ink rounded-xl px-3.5 py-2.5 text-xs font-semibold focus-visible:outline-none focus:border-brand/40"
-                    >
-                      <option value="PEN">Soles (PEN)</option>
-                      <option value="USD">Dólares (USD)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
 
-              {/* Client Info */}
-              <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs space-y-3">
-                <h4 className="font-bold text-sm text-ink flex items-center gap-2">
-                  <UserSearch className="w-4 h-4 text-brand-fg"/>
-                  Datos del Adquirente
-                </h4>
-                <div className="flex flex-col md:flex-row gap-3">
-                  <div className="flex-1">
-                    <label className="block text-[10px] text-ink-subtle mb-1 uppercase font-bold tracking-wider">RUC / DNI</label>
-                    <div className="flex">
-                      <input 
-                        type="text" 
-                        value={clientDocPos} 
-                        onChange={e => setClientDocPos(e.target.value)} 
-                        placeholder="Número de documento..."
-                        className="w-full bg-surface-2 border border-line border-r-0 rounded-l-xl px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-subtle focus-visible:outline-none focus:border-brand/40"
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <div className="sm:col-span-5 space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">RUC / DNI *</label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={clientDocPos}
+                          onChange={(e) => {
+                            setClientDocPos(e.target.value);
+                            setClientSunatVerified(false);
+                          }}
+                          placeholder="Ej. 20608542193"
+                          className="flex-1 min-w-0 bg-surface-2 rounded-xl px-3 py-2 text-xs font-mono text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={searchSunat}
+                          disabled={isSearchingClient}
+                          className="px-3 py-2 rounded-xl bg-brand text-brand-contrast hover:bg-brand/90 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                          title="Consultar en SUNAT / RENIEC"
+                        >
+                          {isSearchingClient ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                          <span>SUNAT</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-7 space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Razón Social / Nombre *</label>
+                      <input
+                        type="text"
+                        value={clientNamePos}
+                        onChange={(e) => setClientNamePos(e.target.value)}
+                        placeholder="Nombre del cliente o razón social..."
+                        className="w-full bg-surface-2 rounded-xl px-3 py-2 text-xs font-medium text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                       />
-                      <button 
-                        type="button"
-                        onClick={searchSunat} 
-                        disabled={isSearchingClient} 
-                        className="bg-brand hover:bg-brand/90 text-brand-contrast px-3.5 rounded-r-xl border border-brand flex items-center justify-center transition-colors cursor-pointer"
-                        title="Consultar en SUNAT / RENIEC"
-                      >
-                        {isSearchingClient ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                      </button>
                     </div>
                   </div>
-                  <div className="flex-[2]">
-                    <label className="block text-[10px] text-ink-subtle mb-1 uppercase font-bold tracking-wider">Razón Social / Nombre</label>
-                    <input 
-                      type="text" 
-                      value={clientNamePos} 
-                      onChange={e => setClientNamePos(e.target.value)} 
-                      placeholder="Nombre del cliente o razón social..."
-                      className="w-full bg-surface-2 border border-line rounded-xl px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-subtle focus-visible:outline-none focus:border-brand/40"
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-ink-muted font-semibold uppercase block">Dirección Fiscal</label>
+                    <input
+                      type="text"
+                      value={clientAddressPos}
+                      onChange={(e) => setClientAddressPos(e.target.value)}
+                      placeholder="Dirección fiscal registrada en SUNAT o domicilio de entrega..."
+                      className="w-full bg-surface-2 rounded-xl px-3 py-2 text-xs text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                     />
                   </div>
                 </div>
+
+                {/* Derecha (5 cols): Datos del Comprobante */}
+                <div className="lg:col-span-5 lg:border-l lg:border-line lg:pl-5 space-y-3">
+                  <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-brand-fg" />
+                    <span>Datos del Comprobante</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="col-span-2 sm:col-span-1 space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Tipo Comprobante</label>
+                      <select
+                        value={docType}
+                        onChange={(e) => setDocType(e.target.value)}
+                        className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                      >
+                        <option value="01">01 - Factura Electrónica</option>
+                        <option value="03">03 - Boleta Electrónica</option>
+                      </select>
+                    </div>
+
+                    <div className="col-span-2 sm:col-span-1 space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Serie / Correlativo</label>
+                      <div className="bg-surface-2 rounded-xl px-3 py-2 text-xs font-mono font-bold text-brand-fg">
+                        {activeSeries} - {nextSeqEstimate}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Fecha Emisión</label>
+                      <div className="bg-surface-2 rounded-xl px-3 py-2 text-xs font-mono font-bold text-ink">
+                        {todayDisplay}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Moneda</label>
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                      >
+                        <option value="PEN">Soles (PEN)</option>
+                        <option value="USD">Dólares (USD)</option>
+                      </select>
+                    </div>
+
+                    <div className="col-span-2 space-y-1">
+                      <label className="text-[11px] text-ink-muted font-semibold uppercase block">Condición de Pago</label>
+                      <select
+                        value={paymentType}
+                        onChange={(e) => handlePaymentTypeChange(e.target.value)}
+                        className="w-full bg-surface-2 text-xs font-bold text-ink rounded-xl px-2.5 py-2 border-none focus:outline-none cursor-pointer"
+                      >
+                        <option value="Contado">Al Contado</option>
+                        <option value="Crédito 1 Cuota">Crédito - 1 Cuota</option>
+                        <option value="Crédito 2 Cuotas">Crédito - 2 Cuotas</option>
+                        <option value="Crédito 3 Cuotas">Crédito - 3 Cuotas</option>
+                        <option value="Crédito 4 Cuotas">Crédito - 4 Cuotas</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {creditQuotas.length > 0 && (
+                    <div className="bg-surface-2/80 border border-line p-3 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-ink-muted uppercase flex items-center gap-1 tracking-wider">
+                          <Calendar className="w-3 h-3 text-brand-fg" /> Cuotas (SUNAT)
+                        </span>
+                        <span className="text-[10px] font-mono text-ink-subtle">
+                          Suma:{" "}
+                          <strong className={Math.abs(creditQuotas.reduce((a, c) => a + c.amount, 0) - posTotal) > 0.05 ? "text-danger-fg" : "text-success-fg"}>
+                            {creditQuotas.reduce((a, c) => a + c.amount, 0).toFixed(2)}
+                          </strong>{" "}
+                          / {posTotal.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {creditQuotas.map((q, idx) => (
+                          <div key={idx} className="flex gap-1.5 items-center">
+                            <span className="text-[10px] font-bold text-ink-muted w-7 font-mono">C{idx + 1}</span>
+                            <input
+                              type="date"
+                              value={q.date}
+                              onChange={(e) => updateQuota(idx, "date", e.target.value)}
+                              className="flex-1 bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-mono focus-visible:outline-none"
+                            />
+                            <div className="flex items-center bg-surface border border-line rounded-lg px-2 py-1">
+                              <span className="text-[10px] text-ink-subtle mr-1 font-mono">{currency === "PEN" ? "S/" : "$"}</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={q.amount}
+                                onChange={(e) => updateQuota(idx, "amount", parseFloat(e.target.value) || 0)}
+                                className="w-16 bg-transparent border-none outline-none text-[11px] text-right text-ink font-mono font-bold"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Cart Section */}
-              <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs space-y-4">
+              {/* Tarjeta Ancho Completo: Detalle de Ítems a Facturar */}
+              <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h4 className="font-bold text-sm text-ink flex items-center gap-2">
-                    <ShoppingCart className="w-4 h-4 text-brand-fg"/>
-                    Carrito de Productos ({cart.length})
+                  <h4 className="font-extrabold text-sm text-ink font-display flex items-center gap-2">
+                    <ShoppingCart className="w-4 h-4 text-brand-fg" />
+                    <span>Detalle de Ítems a Facturar ({cart.length})</span>
                   </h4>
-                  
-                  {/* Product Search Dropdown */}
-                  <div className="relative">
-                    <div className="flex items-center bg-surface-2 border border-line rounded-xl px-3.5 py-2 w-full sm:w-72 focus-within:border-brand/40 transition-colors">
-                      <Search className="w-3.5 h-3.5 text-ink-subtle mr-2 shrink-0" />
-                      <input 
-                        type="text" 
+
+                  <div className="relative w-full sm:w-96">
+                    <div className="flex items-center bg-surface-2 border border-line rounded-xl px-3.5 py-2 focus-within:border-brand/50 transition-colors">
+                      <Search className="w-3.5 h-3.5 text-brand-fg mr-2 shrink-0" />
+                      <input
+                        type="text"
                         value={searchProductQuery}
-                        onChange={e => setSearchProductQuery(e.target.value)}
-                        placeholder="Buscar repuesto para agregar..."
+                        onChange={(e) => setSearchProductQuery(e.target.value)}
+                        placeholder="Buscar por SKU o nombre para agregar al comprobante..."
                         className="bg-transparent border-none outline-none text-xs w-full text-ink placeholder:text-ink-subtle"
                       />
                     </div>
-                    {/* Search Results Dropdown */}
                     {searchProductQuery && (
-                      <div className="absolute top-full mt-1.5 right-0 w-80 bg-surface border border-line rounded-xl shadow-xl z-20 overflow-hidden">
-                        {filteredCatalog.length > 0 ? filteredCatalog.map(p => (
-                          <div 
-                            key={p.sku} 
-                            onClick={() => addProductToCart(p)} 
-                            className="p-3 hover:bg-surface-2 cursor-pointer flex justify-between items-center border-b border-line last:border-0 transition-colors"
-                          >
-                            <div>
-                              <div className="text-xs font-bold text-ink">{p.name}</div>
-                              <div className="text-[10px] text-ink-subtle font-mono">SKU: {p.sku} • Stock: {p.stock} • S/ {p.basePrice.toFixed(2)}</div>
+                      <div className="absolute top-full mt-1.5 right-0 left-0 bg-surface border border-line rounded-xl shadow-xl z-20 overflow-hidden max-h-72 overflow-y-auto">
+                        {filteredCatalog.length > 0 ? (
+                          filteredCatalog.map((p) => (
+                            <div
+                              key={p.sku}
+                              onClick={() => addProductToCart(p)}
+                              className="p-3 hover:bg-surface-2 cursor-pointer flex justify-between items-center border-b border-line last:border-0 transition-colors"
+                            >
+                              <div className="min-w-0 pr-2">
+                                <div className="text-xs font-bold text-ink truncate">{p.name}</div>
+                                <div className="text-[10px] text-ink-subtle font-mono">
+                                  SKU: {p.sku} · Stock: {p.stock} · S/ {p.basePrice.toFixed(2)}
+                                </div>
+                              </div>
+                              <div className="w-7 h-7 rounded-lg bg-brand-soft text-brand-fg flex items-center justify-center shrink-0">
+                                <Plus className="w-3.5 h-3.5" />
+                              </div>
                             </div>
-                            <div className="w-7 h-7 rounded-lg bg-brand-soft text-brand-fg flex items-center justify-center shrink-0">
-                              <Plus className="w-3.5 h-3.5" />
-                            </div>
-                          </div>
-                        )) : (
+                          ))
+                        ) : (
                           <div className="p-4 text-xs text-ink-subtle text-center">No se encontraron repuestos.</div>
                         )}
                       </div>
@@ -937,73 +1083,103 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
                   </div>
                 </div>
 
-                {/* Cart Table */}
-                <div className="border border-line rounded-xl overflow-hidden bg-surface-2/30">
-                  <table className="w-full text-left">
+                {/* Tabla ERP de Ítems */}
+                <div className="border border-line rounded-xl overflow-x-auto bg-surface-2/20">
+                  <table className="w-full text-left min-w-[680px]">
                     <thead className="bg-surface-2 border-b border-line text-[10px] uppercase text-ink-subtle font-bold tracking-wider">
                       <tr>
-                        <th className="p-2.5 pl-3 w-10 text-center" title="Marcar como Operación Gratuita / Regalo">🎁</th>
-                        <th className="p-2.5 font-bold">Producto</th>
-                        <th className="p-2.5 font-bold w-20 text-center">Cant.</th>
-                        <th className="p-2.5 font-bold w-28 text-center" title="Valor Referencial si es regalo">Precio Unit.</th>
-                        <th className="p-2.5 font-bold w-28 text-right">Total</th>
-                        <th className="p-2.5 w-10"></th>
+                        <th className="p-2.5 pl-3 w-12 text-center">#</th>
+                        <th className="p-2.5 w-14 text-center" title="Marcar como Operación Gratuita / Regalo">🎁</th>
+                        <th className="p-2.5 w-28">SKU</th>
+                        <th className="p-2.5">Descripción del Producto</th>
+                        <th className="p-2.5 w-24 text-center">Cant.</th>
+                        <th className="p-2.5 w-32 text-right">P. Unit.</th>
+                        <th className="p-2.5 w-28 text-right">Total Línea</th>
+                        <th className="p-2.5 w-12"></th>
                       </tr>
                     </thead>
                     <tbody className="text-xs divide-y divide-line">
                       {cart.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="p-8 text-center text-ink-subtle text-xs">
-                            Carrito vacío. Agrega repuestos desde el buscador o carga una cotización aprobada.
+                          <td colSpan={8} className="p-10 text-center text-ink-subtle text-xs">
+                            No hay ítems en el comprobante. Importa una cotización aprobada o busca productos arriba.
                           </td>
                         </tr>
                       ) : (
-                        cart.map((item) => (
-                          <tr key={item.sku} className={`transition-colors ${item.isFree ? 'bg-warning-soft/30' : 'hover:bg-surface-2/50'}`}>
+                        cart.map((item, index) => (
+                          <tr key={item.sku} className={`transition-colors ${item.isFree ? "bg-warning-soft/30" : "hover:bg-surface-2/50"}`}>
+                            <td className="p-2.5 pl-3 text-center font-mono text-ink-subtle font-bold">{index + 1}</td>
                             <td className="p-2.5 text-center">
-                              <input 
-                                type="checkbox" 
+                              <input
+                                type="checkbox"
                                 checked={item.isFree || false}
-                                onChange={e => updateCartItem(item.sku, 'isFree', e.target.checked)}
+                                onChange={(e) => updateCartItem(item.sku, "isFree", e.target.checked)}
                                 className="w-4 h-4 text-warning rounded border-line focus:ring-warning cursor-pointer"
                                 title="Marcar como Regalo (Gratuito para SUNAT)"
                               />
                             </td>
+                            <td className="p-2.5 font-mono font-bold text-brand-fg">{item.sku}</td>
                             <td className="p-2.5">
-                              <div className={`font-semibold line-clamp-1 ${item.isFree ? 'text-warning-fg font-bold' : 'text-ink'}`}>
-                                {item.name} {item.isFree && <span className="text-[9px] font-bold uppercase ml-1 bg-warning-soft text-warning-fg border border-warning/30 px-1.5 py-0.5 rounded">Regalo</span>}
+                              <div className={`font-semibold ${item.isFree ? "text-warning-fg font-bold" : "text-ink"}`}>
+                                {item.name}
+                                {item.isFree && (
+                                  <span className="text-[9px] font-bold uppercase ml-1.5 bg-warning-soft text-warning-fg border border-warning/30 px-1.5 py-0.5 rounded">
+                                    Regalo
+                                  </span>
+                                )}
                               </div>
-                              <div className="text-[10px] font-mono text-ink-subtle">{item.sku}</div>
                             </td>
                             <td className="p-2.5 text-center">
-                              <input 
-                                type="number" min="1" 
-                                value={item.qty} 
-                                onChange={e => updateCartItem(item.sku, 'qty', parseInt(e.target.value) || 1)}
-                                className="w-14 bg-surface border border-line rounded-lg px-1.5 py-1 text-center font-bold font-mono text-ink text-xs focus-visible:outline-none focus:border-brand/40"
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={qtyDrafts[item.sku] !== undefined ? qtyDrafts[item.sku] : String(item.qty)}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/\D/g, "");
+                                  setQtyDrafts((prev) => ({ ...prev, [item.sku]: raw }));
+                                  const parsed = parseInt(raw, 10);
+                                  if (!isNaN(parsed) && parsed >= 1) {
+                                    updateCartItem(item.sku, "qty", parsed);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const raw = qtyDrafts[item.sku];
+                                  if (raw !== undefined) {
+                                    const parsed = parseInt(raw, 10);
+                                    updateCartItem(item.sku, "qty", !isNaN(parsed) && parsed >= 1 ? parsed : 1);
+                                    setQtyDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[item.sku];
+                                      return next;
+                                    });
+                                  }
+                                }}
+                                className="w-16 bg-surface border border-line rounded-lg px-2 py-1 text-center font-bold font-mono text-ink text-xs focus-visible:outline-none focus-visible:border-brand/50"
                               />
                             </td>
                             <td className="p-2.5">
-                              <div className="flex items-center justify-center">
-                                <span className="text-[10px] text-ink-subtle mr-1">{currency === 'PEN' ? 'S/' : '$'}</span>
-                                <input 
-                                  type="number" step="0.01" min="0" 
-                                  value={item.price} 
-                                  onChange={e => updateCartItem(item.sku, 'price', parseFloat(e.target.value) || 0)}
-                                  className="w-20 bg-surface border border-line rounded-lg px-2 py-1 text-ink font-mono text-xs focus-visible:outline-none focus:border-brand/40 text-right"
-                                  title={item.isFree ? "Valor referencial para SUNAT" : "Precio a cobrar"}
+                              <div className="flex items-center justify-end">
+                                <span className="text-[10px] text-ink-subtle mr-1">{currency === "PEN" ? "S/" : "$"}</span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={item.price}
+                                  onChange={(e) => updateCartItem(item.sku, "price", parseFloat(e.target.value) || 0)}
+                                  className="w-22 bg-surface border border-line rounded-lg px-2 py-1 text-ink font-mono text-xs focus-visible:outline-none focus-visible:border-brand/50 text-right"
                                 />
                               </div>
                             </td>
-                            <td className="p-2.5 text-right font-extrabold font-mono text-xs text-brand-fg">
-                              {item.isFree ? 'S/ 0.00' : `${currency === 'PEN' ? 'S/' : '$'} ${(item.price * item.qty).toFixed(2)}`}
+                            <td className="p-2.5 text-right font-extrabold font-mono text-xs text-ink">
+                              {item.isFree ? "S/ 0.00" : `${currency === "PEN" ? "S/" : "$"} ${(item.price * item.qty).toFixed(2)}`}
                             </td>
                             <td className="p-2.5 text-center">
-                              <button 
+                              <button
                                 type="button"
-                                onClick={() => removeCartItem(item.sku)} 
-                                className="text-ink-subtle hover:text-danger-fg transition-colors p-1 rounded-lg hover:bg-surface cursor-pointer"
-                                title="Eliminar del carrito"
+                                onClick={() => removeCartItem(item.sku)}
+                                className="text-ink-subtle hover:text-danger-fg transition-colors p-1 rounded-lg hover:bg-danger-soft cursor-pointer"
+                                title="Eliminar ítem"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1014,103 +1190,81 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
                     </tbody>
                   </table>
                 </div>
+              </div>
 
-                {/* Checkout Footer */}
-                <div className="mt-4 flex flex-col md:flex-row gap-4 justify-between items-start md:items-end pt-2">
-                  
-                  {/* Credit Payment Configuration */}
-                  <div className="flex-1 space-y-3 w-full md:w-auto">
-                    <div>
-                      <label className="block text-[10px] text-ink-subtle mb-1 uppercase font-bold tracking-wider">Condición de Pago</label>
-                      <select 
-                        value={paymentType} 
-                        onChange={e => handlePaymentTypeChange(e.target.value)} 
-                        className="w-full md:w-64 bg-surface-2 border border-line rounded-xl px-3.5 py-2.5 text-xs font-semibold text-ink focus-visible:outline-none focus:border-brand/40"
-                      >
-                        <option value="Contado">Al Contado</option>
-                        <option value="Crédito 1 Cuota">Crédito - 1 Cuota</option>
-                        <option value="Crédito 2 Cuotas">Crédito - 2 Cuotas</option>
-                        <option value="Crédito 3 Cuotas">Crédito - 3 Cuotas</option>
-                        <option value="Crédito 4 Cuotas">Crédito - 4 Cuotas</option>
-                      </select>
-                    </div>
-
-                    {creditQuotas.length > 0 && (
-                      <div className="bg-surface-2 border border-line p-3.5 rounded-xl w-full md:w-96 shadow-xs">
-                        <h5 className="text-[10px] font-bold text-ink-subtle uppercase mb-2.5 flex items-center gap-1.5 tracking-wider">
-                          <Calendar className="w-3.5 h-3.5 text-brand-fg"/> Desglose de Cuotas (SUNAT)
-                        </h5>
-                        <div className="space-y-2">
-                          {creditQuotas.map((q, idx) => (
-                            <div key={idx} className="flex gap-2 items-center">
-                              <span className="text-[10px] font-bold text-ink-muted w-10 font-mono">C{idx+1}</span>
-                              <input 
-                                type="date" 
-                                value={q.date} 
-                                onChange={e => updateQuota(idx, 'date', e.target.value)}
-                                className="flex-1 bg-surface border border-line rounded-lg px-2 py-1 text-xs text-ink font-mono focus-visible:outline-none"
-                              />
-                              <div className="flex items-center bg-surface border border-line rounded-lg px-2 py-1">
-                                <span className="text-[10px] text-ink-subtle mr-1 font-mono">{currency==='PEN'?'S/':'$'}</span>
-                                <input 
-                                  type="number" step="0.01" 
-                                  value={q.amount}
-                                  onChange={e => updateQuota(idx, 'amount', parseFloat(e.target.value)||0)}
-                                  className="w-16 bg-transparent border-none outline-none text-xs text-right text-ink font-mono font-bold"
-                                />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="text-[10px] text-ink-subtle mt-2.5 text-right font-mono">
-                          Suma Cuotas: <strong className={Math.abs(creditQuotas.reduce((a,c)=>a+c.amount,0) - posTotal) > 0.05 ? 'text-danger-fg' : 'text-success-fg'}>{creditQuotas.reduce((a,c)=>a+c.amount,0).toFixed(2)}</strong> / {posTotal.toFixed(2)}
-                        </div>
-                      </div>
-                    )}
+              {/* Pie ERP: Observaciones (izq) + Resumen Tributario UBL 2.1 (der) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                <div className="lg:col-span-7 bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider block">
+                      Observaciones / Referencia de Cotización & Despacho
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={billingNotes}
+                      onChange={(e) => setBillingNotes(e.target.value)}
+                      placeholder="Ej. Referencia de cotización, orden de compra o agencia de transporte..."
+                      className="w-full bg-surface-2 rounded-xl px-3 py-2 text-xs text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20 resize-none"
+                    />
                   </div>
-                  
-                  {/* Totals Box */}
-                  <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-center bg-surface-2 border border-line p-3.5 rounded-xl self-stretch md:self-end">
-                    {posFreeTotal > 0 && (
-                      <div className="text-right sm:border-r border-line sm:pr-3">
-                        <div className="text-[10px] text-warning-fg font-bold uppercase flex items-center justify-end gap-1 tracking-wider">
-                          <Gift className="w-3 h-3"/> Op. Gratuitas
-                        </div>
-                        <div className="text-xs text-ink font-mono font-bold">{currency==='PEN'?'S/':'$'} {posFreeTotal.toFixed(2)}</div>
-                      </div>
-                    )}
-                    <div className="text-right">
-                      <div className="text-[10px] text-ink-subtle font-bold uppercase tracking-wider">Op. Gravada</div>
-                      <div className="text-xs text-ink font-mono font-bold">{currency==='PEN'?'S/':'$'} {posSubtotal.toFixed(2)}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] text-ink-subtle font-bold uppercase tracking-wider">I.G.V. (18%)</div>
-                      <div className="text-xs text-ink font-mono font-bold">{currency==='PEN'?'S/':'$'} {posIgv.toFixed(2)}</div>
-                    </div>
-                    <div className="text-right sm:pl-3 sm:border-l border-line pt-2 sm:pt-0 border-t sm:border-t-0">
-                      <div className="text-[10px] text-brand-fg font-extrabold uppercase tracking-wider">IMPORTE A PAGAR</div>
-                      <div className="text-xl font-black text-ink font-mono">{currency==='PEN'?'S/':'$'} {posTotal.toFixed(2)}</div>
-                    </div>
+                  <div className="text-[11px] text-ink-subtle font-mono">
+                    {posTotal > 0 ? getAmountInWords(posTotal, currency) : "SON: CERO Y 00/100 SOLES"}
                   </div>
-
                 </div>
 
-                {/* Emission Action Button */}
-                <div className="mt-4 pt-4 border-t border-line flex justify-end">
-                  <button 
+                <div className="lg:col-span-5 bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-extrabold text-ink-muted uppercase tracking-wider flex items-center justify-between pb-2 border-b border-line">
+                      <span>Resumen Tributario UBL 2.1</span>
+                      <span className="font-mono text-brand-fg">{currency}</span>
+                    </div>
+
+                    {posFreeTotal > 0 && (
+                      <div className="flex justify-between text-xs">
+                        <span className="text-warning-fg font-semibold flex items-center gap-1">
+                          <Gift className="w-3.5 h-3.5" /> Op. Gratuitas:
+                        </span>
+                        <span className="font-mono font-bold text-warning-fg">
+                          {currency === "PEN" ? "S/" : "$"} {posFreeTotal.toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between text-xs">
+                      <span className="text-ink-muted font-medium">Op. Gravada (Subtotal):</span>
+                      <span className="font-mono font-bold text-ink">
+                        {currency === "PEN" ? "S/" : "$"} {posSubtotal.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between text-xs">
+                      <span className="text-ink-muted font-medium">I.G.V. (18%):</span>
+                      <span className="font-mono font-bold text-ink">
+                        {currency === "PEN" ? "S/" : "$"} {posIgv.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-baseline pt-2 border-t border-line">
+                      <span className="text-xs font-extrabold uppercase text-brand-fg">Importe Total:</span>
+                      <span className="text-xl font-black font-mono text-ink">
+                        {currency === "PEN" ? "S/" : "$"} {posTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
                     type="button"
-                    onClick={processEmission} 
+                    onClick={processEmission}
                     disabled={cart.length === 0}
-                    className="bg-brand hover:bg-brand/90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-contrast font-bold py-3 px-6 rounded-xl text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                    className="w-full bg-brand hover:bg-brand/90 disabled:opacity-50 disabled:cursor-not-allowed text-brand-contrast font-bold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99] cursor-pointer"
                   >
-                    <Send className="w-4 h-4" /> 
-                    Emitir {docType === '01' ? 'Factura Electrónica' : 'Boleta Electrónica'}
+                    <Send className="w-4 h-4" />
+                    <span>Emitir y Enviar a SUNAT (XML + PDF)</span>
                   </button>
                 </div>
               </div>
             </div>
           )}
-
           {/* SETUP: NOTAS & GUIAS */}
           {(activeTab === "notas" || activeTab === "guias") && activeStep === "setup" && (
             <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-6 shadow-xs space-y-6">
@@ -1289,92 +1443,108 @@ export function BillingInvoice({ quotes, onUpdateQuoteStatus, products, onUpdate
           )}
         </div>
 
-        {/* Right Area: Issued Invoices History Sidebar */}
-        <div className="space-y-4">
-          <div className="bg-surface border border-line shadow-[0_8px_30px_rgba(0,0,0,0.03)] rounded-2xl p-5 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
+        {/* 6. HISTORIAL COMPLETO DE COMPROBANTES EMITIDOS */}
+        {activeTab === "emitidos" && (
+          <div className="bg-surface border border-line rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-line">
               <h4 className="font-extrabold text-sm text-ink font-display flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-success-fg" />
-                Historial SUNAT
+                <span>Comprobantes Electrónicos Emitidos ({filteredIssuedInvoices.length})</span>
               </h4>
-              <span className="text-[10px] font-mono font-bold bg-surface-2 text-ink-subtle px-2 py-0.5 rounded-full border border-line">
-                {issuedInvoices.length} {issuedInvoices.length === 1 ? 'doc' : 'docs'}
-              </span>
+              <div className="relative w-full sm:w-80">
+                <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={invoiceSearch}
+                  onChange={(e) => setInvoiceSearch(e.target.value)}
+                  placeholder="Buscar por serie, RUC o cliente..."
+                  className="w-full bg-surface-2 rounded-xl pl-8 pr-3 py-2 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+                />
+              </div>
             </div>
 
-            <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
-              {issuedInvoices.length === 0 ? (
-                <div className="p-8 text-center text-ink-subtle text-xs">
-                  No hay comprobantes emitidos aún.
-                </div>
-              ) : (
-                issuedInvoices.map((inv) => {
-                  const formattedDate = inv.date ? (inv.date.includes("T") ? inv.date.split("T")[0] : inv.date.slice(0, 10)) : "";
-                  const isCredit = inv.payment_type?.startsWith("Crédito");
-
-                  return (
-                    <div 
-                      key={inv.id} 
-                      className="p-3.5 bg-surface-2/60 border border-line rounded-xl space-y-2 hover:border-brand/40 transition-all text-left group"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-extrabold font-mono text-ink">{inv.id}</span>
-                          <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
-                            isCredit 
-                              ? 'bg-warning-soft text-warning-fg border border-warning/30' 
-                              : 'bg-success-soft text-success-fg border border-success/30'
-                          }`}>
-                            {isCredit ? 'Crédito' : 'Contado'}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-ink-subtle font-mono">{formattedDate}</span>
-                      </div>
-
-                      <div className="text-[11px] text-ink-muted font-semibold truncate" title={inv.clientName}>
-                        {inv.clientName}
-                      </div>
-                      
-                      <div className="flex items-center justify-between pt-2 border-t border-line mt-2">
-                        <span className="text-xs font-mono text-ink font-extrabold">
-                          {inv.currency === 'PEN' ? 'S/' : '$'} {Number(inv.total).toFixed(2)}
-                        </span>
-                        <div className="flex gap-1.5">
-                          <button 
-                            type="button"
-                            onClick={() => downloadInvoicePDF(inv)} 
-                            className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface border border-line transition-colors cursor-pointer" 
-                            title="Descargar Representación Impresa (PDF)"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                          <button 
-                            type="button"
-                            onClick={() => downloadBlob(inv.xml_data || "", `${inv.id}.xml`, "text/xml")} 
-                            className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface border border-line transition-colors cursor-pointer" 
-                            title="Descargar Comprobante XML firmado"
-                          >
-                            <FileCode2 className="w-3.5 h-3.5" />
-                          </button>
-                          {inv.cdr_data && (
-                            <button 
-                              type="button"
-                              onClick={() => downloadBlob(inv.cdr_data || "", `R-${inv.id}.xml`, "text/xml")} 
-                              className="p-1.5 rounded-lg text-success-fg hover:text-success hover:bg-success-soft border border-success/30 transition-colors cursor-pointer" 
-                              title="Descargar Constancia de Recepción (CDR) SUNAT"
+            {filteredIssuedInvoices.length === 0 ? (
+              <div className="p-10 text-center text-ink-subtle text-xs">
+                No se encontraron comprobantes emitidos.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-line rounded-xl">
+                <table className="w-full text-left min-w-[640px]">
+                  <thead className="bg-surface-2 border-b border-line text-[10px] uppercase text-ink-subtle font-bold tracking-wider">
+                    <tr>
+                      <th className="p-3">Comprobante</th>
+                      <th className="p-3">Fecha</th>
+                      <th className="p-3">Cliente / RUC</th>
+                      <th className="p-3">Condición</th>
+                      <th className="p-3 text-right">Total</th>
+                      <th className="p-3 text-center">Acciones SUNAT</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs divide-y divide-line">
+                    {filteredIssuedInvoices.map((inv) => {
+                      const formattedDate = inv.date ? (inv.date.includes("T") ? inv.date.split("T")[0] : inv.date.slice(0, 10)) : "";
+                      const isCredit = inv.payment_type?.startsWith("Crédito");
+                      return (
+                        <tr key={inv.id} className="hover:bg-surface-2/40 transition-colors">
+                          <td className="p-3 font-mono font-extrabold text-ink">{inv.id}</td>
+                          <td className="p-3 font-mono text-ink-muted">{formattedDate}</td>
+                          <td className="p-3">
+                            <div className="font-semibold text-ink">{inv.clientName}</div>
+                            <div className="text-[10px] font-mono text-ink-subtle">{inv.clientDoc}</div>
+                          </td>
+                          <td className="p-3">
+                            <span
+                              className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                                isCredit
+                                  ? "bg-warning-soft text-warning-fg border border-warning/30"
+                                  : "bg-success-soft text-success-fg border border-success/30"
+                              }`}
                             >
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                              {isCredit ? "Crédito" : "Contado"}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right font-mono font-extrabold text-ink">
+                            {inv.currency === "PEN" ? "S/" : "$"} {Number(inv.total).toFixed(2)}
+                          </td>
+                          <td className="p-3">
+                            <div className="flex justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => downloadInvoicePDF(inv)}
+                                className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface border border-line transition-colors cursor-pointer"
+                                title="Descargar Representación Impresa (PDF)"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => downloadBlob(inv.xml_data || "", `${inv.id}.xml`, "text/xml")}
+                                className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface border border-line transition-colors cursor-pointer"
+                                title="Descargar Comprobante XML firmado"
+                              >
+                                <FileCode2 className="w-3.5 h-3.5" />
+                              </button>
+                              {inv.cdr_data && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadBlob(inv.cdr_data || "", `R-${inv.id}.xml`, "text/xml")}
+                                  className="p-1.5 rounded-lg text-success-fg hover:text-success hover:bg-success-soft border border-success/30 transition-colors cursor-pointer"
+                                  title="Descargar Constancia de Recepción (CDR) SUNAT"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
       </div>
     </div>
